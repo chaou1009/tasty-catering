@@ -107,13 +107,13 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .paperwrap{overflow-x:auto;background:var(--panel);border-radius:12px;padding:12px}
 /* A4 paper (always black on white) */
 .paper{background:#fff;color:#111;font:13px/1.6 "Noto Sans","Noto Sans SC",Arial,sans-serif;padding:16mm 15mm 14mm;width:210mm;min-height:297mm;margin:0 auto;display:flex;flex-direction:column}
-.paper h1{font:800 22px Archivo,Arial,sans-serif;margin:0 0 6px;letter-spacing:.03em}
-.paper .hd{display:flex;justify-content:space-between;gap:18px;border-bottom:2px solid #111;padding-bottom:14px;margin-bottom:22px}
-.paper .bizw{display:flex;gap:14px;align-items:flex-start}
-.paper .logo{max-height:70px;max-width:150px;object-fit:contain}
-.paper .biz{font-size:12px;line-height:1.55}
-.paper .biz b{font-size:16px}
-.paper .rt{text-align:right;line-height:1.75;flex:none}
+.paper h1{font:800 21px Archivo,Arial,sans-serif;margin:0 0 6px;letter-spacing:.02em;line-height:1.2}
+.paper .hd{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:24px;border-bottom:2px solid #111;padding-bottom:14px;margin-bottom:22px}
+.paper .bizw{display:flex;flex-direction:column;gap:8px;align-items:flex-start;max-width:330px}
+.paper .logo{max-height:64px;max-width:200px;object-fit:contain;object-position:left}
+.paper .biz{font-size:11.5px;line-height:1.5;color:#333}
+.paper .biz b{font-size:15px;color:#111;display:block;margin-bottom:2px}
+.paper .rt{text-align:right;line-height:1.75;max-width:340px}
 .paper table{border-collapse:collapse;width:100%;margin:8px 0 22px}
 .paper tr{page-break-inside:avoid}
 .paper th,.paper td{border:1px solid #444;padding:7px 9px;color:#111;font-size:12.5px;vertical-align:top}
@@ -431,7 +431,7 @@ const reqList=(o,tr)=>{const r=[];const zh=tr===t&&LANG===0;const lc=x=>zh?x:x.t
 /* ---------- printable documents (English / Malay only) ---------- */
 const TB=()=>'<span class="tbc">'+esc(pt('tbc'))+'</span>';
 const PV=(v,txt)=>v?esc(txt??v):TB();
-function bizBlock(){const s=set();return '<div class="bizw">'+(okImg(s.logo)?'<img class="logo" src="'+esc(s.logo)+'" alt="">':'')+'<div class="biz"><b>'+esc(s.business)+'</b>'+(s.regNo?'<br>'+esc(s.regNo):'')+(s.address?'<br>'+esc(s.address).replace(/\n/g,'<br>'):'')+(s.phone||s.email?'<br>'+esc([s.phone,s.email].filter(Boolean).join(' · ')):'')+'</div></div>'}
+function bizBlock(){const s=set();return '<div class="bizw">'+(okImg(s.logo)?'<img class="logo" src="'+esc(s.logo)+'" alt="">':'')+'<div class="biz">'+(s.business?'<b>'+esc(s.business)+'</b>':'')+[s.regNo,String(s.address||'').replace(/\s*\n\s*/g,' '),[s.phone,s.email].filter(Boolean).join(' · ')].filter(Boolean).map(esc).join('<br>')+'</div></div>'}
 function head(o,title,no,dateLbl,dateVal,extra){return '<div class="hd">'+bizBlock()+'<div class="rt"><h1>'+esc(title)+'</h1><div><b>'+esc(pt('no'))+'</b> '+esc(no)+'</div><div><b>'+esc(dateLbl)+'</b> '+esc(dateVal)+'</div>'+(extra||'')+'</div></div>'}
 function partyBlock(o,lbl){const hc=headcount(o);return '<div class="two"><div><div class="lbl">'+esc(lbl)+'</div><b>'+PV(o.customer)+'</b>'+(o.contact?'<br>'+esc(o.contact):'')+'</div><div><div class="lbl">'+esc(pt('event'))+'</div>'+esc(o.event||pt('sv_'+(o.service||'other')))+'<br>'+esc(pt('P_eventDate'))+': '+PV(o.date,fmtD(o.date,PL))+' '+PV(o.time,fmtT(o.time))+'<br>'+esc(pt('venue'))+': '+PV(o.venue)+(hc?'<br>'+esc(pt('qty'))+': '+(o.service==='packed'?totalPacks(o)+' '+pt('packs'):hc+' pax'+(num(o.tables)?' / '+o.tables+' '+pt('tables'):'')):'')+'</div></div>'}
 function linesTable(ls){let tot=0,tbc=false;const rows=ls.map((l,k)=>{if(l.amount==null)tbc=true;else tot+=l.amount;
@@ -481,7 +481,7 @@ function downloadDoc(name,html){const doc='<!doctype html><html><head><meta char
 
 /* ---------- views ---------- */
 function render(){document.documentElement.lang=['zh','en','ms'][LANG];
-  $('#appT').textContent=set().business+' · '+t('appTitle');document.title=$('#appT').textContent;
+  $('#appT').textContent=(set().business||'Tasty Catering')+' · '+t('appTitle');document.title=$('#appT').textContent;
   document.querySelectorAll('#langsw button').forEach(b=>b.classList.toggle('on',+b.dataset.l===LANG));
   document.querySelectorAll('#tabs button').forEach(b=>{b.textContent=t('tab_'+b.dataset.v);b.classList.toggle('on',b.dataset.v===V.v||(V.v.startsWith('order')&&b.dataset.v==='home')||(V.v==='recipe'&&b.dataset.v==='recipes'))});
   $('#mode').textContent=mode==='db'?t('modeDb'):t('modeLocal');
@@ -772,7 +772,7 @@ function vSettings(m){if(!V.sd)V.sd=clean(set());const st=V.sd;
   const read=()=>{m.querySelectorAll('[data-sf]').forEach(el=>{const k=el.dataset.sf;let v=el.value;if(k==='childPct'){st.childFactor=(num(v)??70)/100;return}if(['validDays','printLang','waste','hotMl','coldMl','hotJugL','coldJugL'].includes(k))v=num(v)??v;st[k]=v});
     m.querySelectorAll('[data-tk]').forEach(el=>{const x=st.terms[+el.dataset.tk];x.name=el.querySelector('[data-tf=name]').value.trim();x.text=el.querySelector('[data-tf=text]').value.trim();if(el.querySelector('[data-tdef]').checked){if(x.type==='qt')st.defQt=x.id;else st.defInv=x.id}});
     st.extrasRows=[...m.querySelectorAll('[data-ek]')].map(el=>({name:el.querySelector('[data-ef=name]').value.trim(),per:el.querySelector('[data-ef=per]').value,qty:num(el.querySelector('[data-ef=qty]').value)||1,on:el.querySelector('[data-ef=on]').checked}))};
-  m.querySelectorAll('[data-ssave]').forEach(b=>b.onclick=()=>{read();st.extrasRows=st.extrasRows.filter(x=>x.name);st.terms=st.terms.filter(x=>x.text||x.name);const o={...st,id:'main'};delete o.qtTerms;delete o.invTerms;delete o.always;put('settings',o,true);V.sd=null;toast(t('saved'));render()});
+  m.querySelectorAll('[data-ssave]').forEach(b=>b.onclick=()=>{read();st.extrasRows=st.extrasRows.filter(x=>x.name);st.terms=st.terms.filter(x=>x.text||x.name);if(!okImg(st.logo)&&!String(st.business||'').trim())st.business='Tasty Catering';const o={...st,id:'main'};delete o.qtTerms;delete o.invTerms;delete o.always;put('settings',o,true);V.sd=null;toast(t('saved'));render()});
   m.querySelectorAll('[data-tadd]').forEach(b=>b.onclick=()=>{read();st.terms.push({id:'t'+uid(),type:b.dataset.tadd,name:'',text:''});render()});
   m.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{read();st.terms.splice(+b.dataset.tdel,1);render()});
   m.querySelectorAll('[data-edel]').forEach(b=>b.onclick=()=>{read();st.extrasRows.splice(+b.dataset.edel,1);render()});
