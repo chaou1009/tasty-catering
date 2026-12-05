@@ -800,7 +800,7 @@ render();
 (async()=>{const d=await (window.claude?.use?.('db')??null);if(!d)return;
   let first=true;const timer=setTimeout(()=>{if(first)toast('…')},10000);
   db=d;mode='db';const seen=new Set();
-  COLS.forEach(c=>db.collection(c).onSnapshot(snap=>{const o={};snap.docs.forEach(x=>o[x.id]={...x.data(),id:x.id});S[c]=o;seen.add(c);if(seen.size===COLS.length&&first){first=false;clearTimeout(timer)}saveLocal();remoteRender()},e=>toast(t('saveFail')+(e.message||e.code))));
+  COLS.forEach(c=>db.collection(c).onSnapshot(snap=>{const o={};snap.docs.forEach(x=>o[x.id]={...clean(x.data()),id:x.id});S[c]=o;seen.add(c);if(seen.size===COLS.length&&first){first=false;clearTimeout(timer)}saveLocal();remoteRender()},e=>toast(t('saveFail')+(e.message||e.code))));
   render()})();
 }
 </script>
