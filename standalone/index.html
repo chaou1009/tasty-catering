@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+/* Standalone runtime for Tasty Catering.
+   Replaces the Claude artifact runtime (window.claude) so the app runs on any web host:
+   - data: the app's built-in local mode (localStorage in this browser; use Export/Import backup to move it)
+   - downloads: normal browser downloads
+   - AI: your own API key for OpenAI, Google Gemini or Anthropic Claude, called straight from the browser */
+window.TASTY_STANDALONE=true;
+(function(){
+  const KEY='tasty-ai';
+  const providers={
+    openai:{label:'OpenAI (ChatGPT)',model:'gpt-6-luna'},
+    gemini:{label:'Google Gemini',model:'gemini-3.6-flash'},
+    anthropic:{label:'Anthropic Claude',model:'claude-sonnet-5-5'}
+  };
+  const get=()=>{let a={};try{a=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}if(!providers[a.provider])a.provider='openai';return a};
+  const set=a=>{try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){}};
+  const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const u=String(r.result);res({mime:u.slice(5,u.indexOf(';')),data:u.slice(u.indexOf(',')+1),url:u})};r.onerror=rej;r.readAsDataURL(b)});
+  const parse=txt=>{txt=String(txt||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');try{return JSON.parse(txt)}catch(e){}
+    const i=txt.search(/[\[{]/),j=Math.max(txt.lastIndexOf('}'),txt.lastIndexOf(']'));if(i>=0&&j>i)return JSON.parse(txt.slice(i,j+1));throw new Error('AI did not return JSON')};
+  const SYS='Reply with one valid JSON value only. No markdown, no commentary.';
+  async function call(prompt,images){const a=get();if(!a.key)throw new Error('No API key');const p=a.provider,model=a.model||providers[p].model;
+    const imgs=await Promise.all((images||[]).map(toB64));let r,j;
+    if(p==='openai'){
+      r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+a.key},
+        body:JSON.stringify({model,response_format:{type:'json_object'},messages:[{role:'system',content:SYS},{role:'user',content:[{type:'text',text:prompt+'\n\nReturn JSON.'},...imgs.map(i=>({type:'image_url',image_url:{url:i.url}}))]}]})});
+      j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return j.choices[0].message.content}
+    if(p==='gemini'){
+      r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':a.key},
+        body:JSON.stringify({systemInstruction:{parts:[{text:SYS}]},contents:[{role:'user',parts:[...imgs.map(i=>({inline_data:{mime_type:i.mime,data:i.data}})),{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}})});
+      j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return (j.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('')}
+    r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':a.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model,max_tokens:8000,system:SYS,messages:[{role:'user',content:[...imgs.map(i=>({type:'image',source:{type:'base64',media_type:i.mime,data:i.data}})),{type:'text',text:prompt}]}]})});
+    j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return (j.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('')}
+  const json=async(prompt,opt)=>parse(await call(prompt,(opt&&opt.images)||[]));
+  window.tastyAI={providers,get,set,json};
+  const downloads={save:async({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const el=document.createElement('a');el.href=u;el.download=filename;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
+  window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?(get().key?{json}:null):null};
+})();
+
+</script>
+<title>Tasty Catering 订单系统</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;700;900&family=Archivo:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for a catering kitchen, everyday
+   IDEA the kitchen order docket clipped to the pass: one order = one docket
+   PICTURE the upcoming-orders board of dockets, each with date block, qty and check progress
+   COLOUR white ground, banana-leaf green dominant, sambal red for shortages, turmeric amber for TBC
+   TYPE Archivo for numbers/dates + Noto Sans SC for text
+   LAYOUT laptop: top bar + tabs, content in 1240px; phone: stacked dockets, sticky tab bar */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1712);--panel:light-dark(#f3f7f2,#16221a);--line:light-dark(#d5e0d4,#2a3a2e);--ink:light-dark(#14211a,#e8efe9);--mute:light-dark(#5b6b60,#9db0a2);--leaf:light-dark(#1d6b3c,#5cc488);--leafbg:light-dark(#e4f1e7,#183323);--chili:light-dark(#c8321f,#ff7a63);--chilibg:light-dark(#fbe6e2,#3a1b16);--amber:light-dark(#9a6200,#f2b84b);--amberbg:light-dark(#fff1d1,#3a2c10)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans","Noto Sans SC",system-ui,sans-serif;margin:0;overflow-x:clip}
+.num{font-family:Archivo,"Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header.top{background:var(--leaf);color:#fff;padding-top:calc(env(safe-area-inset-top,0px) + 12px);margin-top:calc(-1*env(safe-area-inset-top,0px))}
+:root[data-theme=dark] header.top{color:#0f1712}
+header.top .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px}
+header.top h1{font:800 21px/1.1 Archivo,"Noto Sans SC",sans-serif;margin:0;letter-spacing:-.01em}
+header.top .mode{font-size:12px;opacity:.85}
+.langsw{margin-left:auto;display:flex;border:1px solid currentColor;border-radius:99px;overflow:hidden}
+.langsw button{background:none;border:0;color:inherit;font:600 13px Archivo,"Noto Sans SC";padding:5px 11px;cursor:pointer}
+.langsw button.on{background:#fff;color:var(--leaf)}
+:root[data-theme=dark] .langsw button.on{background:#0f1712}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.tabs .wrap{display:flex;gap:2px;overflow-x:auto}
+nav.tabs button{border:0;background:none;color:var(--mute);font:500 15px "Noto Sans SC";padding:12px;border-bottom:3px solid transparent;white-space:nowrap;cursor:pointer}
+nav.tabs button.on{color:var(--leaf);border-color:var(--leaf);font-weight:700}
+main{padding-block:20px 60px}
+h2{font:800 26px/1.15 Archivo,"Noto Sans SC";letter-spacing:-.02em;margin:4px 0 12px}
+h3{font-size:17px;margin:18px 0 8px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sp{flex:1}
+.mute{color:var(--mute);font-size:13px}
+.btn{font:500 15px "Noto Sans SC";border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:9px 14px;cursor:pointer;min-height:42px}
+.btn:hover{border-color:var(--leaf)}
+.btn.pri{background:var(--leaf);border-color:var(--leaf);color:#fff}
+:root[data-theme=dark] .btn.pri{color:#0f1712}
+.btn.warn{color:var(--chili);border-color:var(--chili)}
+.btn.sm{padding:5px 10px;min-height:32px;font-size:13px}
+.btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px;margin-bottom:18px}
+.stat{background:var(--panel);border-radius:10px;padding:12px 14px}
+.stat b{display:block;font:800 26px Archivo;letter-spacing:-.02em}
+.stat span{font-size:13px;color:var(--mute)}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.grp{grid-column:1/-1;font-weight:700;color:var(--mute);margin-top:8px;font-size:14px}
+.docket{display:grid;grid-template-columns:64px 1fr;gap:12px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.docket:hover{border-color:var(--leaf)}
+.dblock{background:var(--leaf);color:#fff;border-radius:8px;text-align:center;padding:6px 2px;align-self:start}
+:root[data-theme=dark] .dblock{color:#0f1712}
+.dblock .d{font:800 26px/1 Archivo}
+.dblock .m{font-size:12px}
+.docket .cust{font-weight:700;font-size:16px}
+.docket .meta{color:var(--mute);font-size:13px}
+.bar{height:6px;background:var(--panel);border-radius:3px;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--leaf)}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--panel);color:var(--mute);white-space:nowrap}
+.chip.pend{background:var(--amberbg);color:var(--amber);font-weight:700}
+.chip.bad{background:var(--chilibg);color:var(--chili);font-weight:700}
+.chip.ok{background:var(--leafbg);color:var(--leaf);font-weight:700}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--mute)}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
+label.f.miss{color:var(--amber);font-weight:700}
+label.f.miss input,label.f.miss select{border-color:var(--amber);background:var(--amberbg)}
+input,select,textarea{font:16px "Noto Sans SC",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 9px;width:100%}
+input.miss{border-color:var(--amber);background:var(--amberbg)}
+textarea{min-height:64px;resize:vertical}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--leaf);flex:none}
+.cb{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px;white-space:nowrap}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:500}
+td.n,th.n{text-align:right;white-space:nowrap}
+.panel{background:var(--panel);border-radius:12px;padding:14px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;align-items:start}
+.shot{position:sticky;top:56px;max-height:80vh;overflow:auto;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+.drop{border:2px dashed var(--leaf);border-radius:12px;padding:26px;text-align:center;background:var(--leafbg)}
+.pendbox{background:var(--amberbg);color:var(--amber);border-radius:10px;padding:10px 12px;font-weight:500}
+.badbox{background:var(--chilibg);color:var(--chili);border-radius:10px;padding:10px 12px;font-weight:700}
+.okbox{background:var(--leafbg);color:var(--leaf);border-radius:10px;padding:10px 12px;font-weight:700}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.subtabs button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:99px;padding:7px 15px;font:500 14px "Noto Sans SC";cursor:pointer}
+.subtabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ohead{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.ohead .dblock{width:64px}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 18px}
+.info div b{color:var(--mute);font-weight:500;font-size:13px;margin-right:6px}
+.pd{color:var(--amber);font-weight:700}
+.cklist{margin-top:10px;border-top:1px solid var(--line)}
+.ckcat{font-weight:700;color:var(--mute);font-size:13px;padding:10px 4px 4px}
+.ck{display:grid;grid-template-columns:minmax(0,1fr) auto 96px 28px;gap:10px;align-items:center;padding:8px;border-bottom:1px solid var(--line)}
+.ck .n{text-align:right;white-space:nowrap;line-height:1.2}
+.ck.short{background:var(--chilibg)}
+.ck.okr{background:var(--leafbg)}
+.items .it{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) 92px 70px 74px 86px 60px 36px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.items .ih{font-size:12px;color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:50;max-width:90vw}
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.45);z-index:40;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 12px}
+.ovin{background:var(--bg);border-radius:12px;padding:16px;max-width:440px;width:100%}
+.paperwrap{overflow-x:auto;background:var(--panel);border-radius:12px;padding:12px}
+/* A4 paper (always black on white) */
+.paper{background:#fff;color:#111;font:13px/1.6 "Noto Sans","Noto Sans SC",Arial,sans-serif;padding:16mm 15mm 14mm;width:210mm;min-height:297mm;margin:0 auto;display:flex;flex-direction:column}
+.paper h1{font:800 21px Archivo,Arial,sans-serif;margin:0 0 6px;letter-spacing:.02em;line-height:1.2}
+.paper .hd{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:24px;border-bottom:2px solid #111;padding-bottom:14px;margin-bottom:22px}
+.paper .bizw{display:flex;flex-direction:column;gap:8px;align-items:flex-start;max-width:330px}
+.paper .logo{max-height:64px;max-width:200px;object-fit:contain;object-position:left}
+.paper .biz{font-size:11.5px;line-height:1.5;color:#333}
+.paper .biz b{font-size:15px;color:#111;display:block;margin-bottom:2px}
+.paper .rt{text-align:right;line-height:1.75;max-width:340px}
+.paper table{border-collapse:collapse;width:100%;margin:8px 0 22px}
+.paper tr{page-break-inside:avoid}
+.paper th,.paper td{border:1px solid #444;padding:7px 9px;color:#111;font-size:12.5px;vertical-align:top}
+.paper th{background:#eee;font-weight:700;text-align:left}
+.paper td.n,.paper th.n{text-align:right;white-space:nowrap}
+.paper .tbc{background:#fff3cd;font-weight:700;border:1px dashed #a66b00;padding:0 4px}
+.paper .two{display:grid;grid-template-columns:1fr 1fr;gap:6px 28px;margin-bottom:20px;line-height:1.75}
+.paper .lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#555;font-weight:700;margin-bottom:3px}
+.paper .box{border:1.5px solid #111;padding:9px 12px;margin:4px 0 20px;font-weight:600}
+.paper .box .lbl{color:#111}
+.paper .sec{margin:0 0 16px}
+.paper ul{margin:2px 0 0;padding-left:20px}
+.paper li{margin:2px 0}
+.paper .tot td{font-weight:700}
+.paper .grow{flex:1;min-height:24px}
+.paper .sigs{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:36px;page-break-inside:avoid}
+.paper .sigs.one>div{grid-column:2}
+.paper .sigs.three{grid-template-columns:repeat(3,1fr);gap:32px}
+.paper .sigimg{height:80px;display:flex;align-items:flex-end;position:relative}
+.paper .stamp{position:absolute;right:0;bottom:-34px;width:118px;height:118px;object-fit:contain;opacity:.92;mix-blend-mode:multiply}
+.paper .sigimg img{max-height:76px;max-width:240px}
+.paper .sl{border-top:1px solid #111;padding-top:6px;font-size:12px}
+.paper .tick{display:inline-block;width:15px;height:15px;border:1.5px solid #111;vertical-align:middle}
+.paper .foot{margin-top:20px;font-size:10.5px;color:#666}
+.paper .small{font-size:11.5px;color:#333;white-space:pre-line}
+.paper table.write td{height:32px}
+.imgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:14px}
+.imgbox{min-height:60px;display:flex;align-items:center;margin:6px 0;background:#fff;border-radius:8px;padding:8px;border:1px solid var(--line)}
+.imgbox img{max-height:90px;max-width:100%}
+#pad{width:100%;max-width:420px;height:150px;background:#fff;border:1px dashed var(--mute);border-radius:8px;touch-action:none;display:block;margin:6px 0}
+.term{border-top:1px solid var(--line);padding:10px 0}
+.exrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) 80px auto 36px;gap:8px;align-items:center;padding:4px 0}
+.surow{display:grid;grid-template-columns:minmax(0,2fr) 80px minmax(0,2fr) 36px;gap:8px;align-items:center;padding:4px 0}
+.rcrow{display:grid;grid-template-columns:24px minmax(0,2fr) 80px 70px 90px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+@media(max-width:600px){.exrow{grid-template-columns:1fr 1fr}.surow{grid-template-columns:1fr 70px 36px}.surow [data-s=note]{grid-column:1/-1;order:5}.rcrow{grid-template-columns:24px 1fr 1fr}.rcrow>div{grid-column:2/-1}}
+@media(max-width:900px){.items .ih{display:none}.items .it{grid-template-columns:1fr 1fr 1fr;padding:10px 0}.items .it>*:first-child{grid-column:1/-1}}
+@media(max-width:700px){.split{grid-template-columns:1fr}.shot{position:static;max-height:46vh}h2{font-size:22px}}
+@media(max-width:600px){table.stack thead{display:none}table.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}table.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 2px}table.stack td::before{content:attr(data-l);color:var(--mute);font-size:13px}.ck{grid-template-columns:minmax(0,1fr) auto 80px 26px;gap:8px}}
+@media print{body *{visibility:hidden}.paper,.paper *{visibility:visible}.paper{position:absolute;left:0;top:0}}
+</style>
+
+<header class="top"><div class="wrap"><h1 id="appT">Tasty Catering</h1><span class="mode" id="mode"></span><div class="langsw" id="langsw"><button data-l="0">中</button><button data-l="1">EN</button><button data-l="2">BM</button></div></div></header>
+<nav class="tabs"><div class="wrap" id="tabs"><button data-v="home"></button><button data-v="import"></button><button data-v="recipes"></button><button data-v="buy"></button><button data-v="settings"></button></div></nav>
+<main class="wrap" id="main"><p>Loading…</p></main>
+<input type="file" id="fileImg" accept="image/*" multiple hidden>
+<input type="file" id="fileJson" accept=".json,application/json" hidden>
+
+<script>
+{
+/* ---------- i18n: [中文, English, Bahasa Melayu] ---------- */
+const L={
+appTitle:['订单系统','Order System','Sistem Pesanan'],
+tab_home:['订单','Orders','Pesanan'],tab_import:['新订单','New order','Pesanan baru'],tab_recipes:['配方','Recipes','Resipi'],tab_buy:['采购','Purchases','Pembelian'],tab_settings:['设置','Settings','Tetapan'],
+modeDb:['已同步保存','Saved & synced','Disimpan & disegerak'],modeLocal:['本机模式（只存这台设备）','Local mode (this device only)','Mod tempatan (peranti ini sahaja)'],
+upcoming:['即将到来的订单','Upcoming orders','Pesanan akan datang'],fromShot:['截图录单','From screenshot','Dari tangkapan skrin'],manual:['手动新建','Manual entry','Isi manual'],
+openOrders:['未完成订单','Open orders','Pesanan belum selesai'],hasPending:['有待确认资料','Need confirming','Perlu disahkan'],monthRev:['本月营业额','Revenue this month','Hasil bulan ini'],monthProfit:['本月估计利润','Est. profit this month','Anggaran untung bulan ini'],
+today:['今天','Today','Hari ini'],tomorrow:['明天','Tomorrow','Esok'],thisWeek:['本周','This week','Minggu ini'],later:['之后','Later','Kemudian'],noDate:['日期待确认','Date TBC','Tarikh belum disahkan'],
+pendingN:['项待确认','to confirm','perlu disahkan'],packs:['份','packs','pek'],pax:['人','pax','pax'],tables:['桌','tables','meja'],dishes:['道菜','items','item'],checked:['检查','Checked','Disemak'],
+emptyOrders:['还没有订单。点「新订单」，把 WhatsApp 截图放进去。','No orders yet. Tap “New order” and drop in a WhatsApp screenshot.','Tiada pesanan lagi. Tekan “Pesanan baru” dan masukkan tangkapan skrin WhatsApp.'],
+history:['历史订单','Past orders','Pesanan lepas'],
+no:['编号','No.','No.'],date:['日期','Date','Tarikh'],time:['时间','Time','Masa'],customer:['客户','Customer','Pelanggan'],status:['状态','Status','Status'],revenue:['营业额','Revenue','Hasil'],profit:['利润','Profit','Untung'],
+contact:['联系人 / 电话','Contact','Hubungan'],event:['活动','Event','Acara'],venue:['地点 / 送货地址','Venue / address','Tempat / alamat'],service:['服务方式','Service','Servis'],
+paxTotal:['总人数','Total pax','Jumlah pax'],tablesN:['桌数','Tables','Meja'],perTable:['每桌人数','Pax per table','Pax semeja'],ppp:['每人 / 每份价格 RM','Price per pax / pack RM','Harga se pax / pek RM'],total:['固定总价 RM（如有）','Fixed total RM (if any)','Jumlah tetap RM (jika ada)'],deposit:['订金 RM','Deposit RM','Deposit RM'],delivery:['运费 RM','Delivery fee RM','Caj penghantaran RM'],
+menu:['菜单','Menu','Menu'],itemName:['菜名（原文）','Item (original)','Item (asal)'],zhName:['中文','Chinese','Cina'],kind:['类别','Type','Jenis'],qty:['数量','Qty','Kuantiti'],unit:['单位','Unit','Unit'],unitPrice:['单价 RM','Unit price RM','Harga seunit RM'],invNo:['发票','Invoice','Invois'],note:['备注','Note','Nota'],
+addItem:['+ 加一项','+ Add item','+ Tambah item'],del:['删','Delete','Padam'],food:['食物','Food','Makanan'],drink:['饮料','Drink','Minuman'],other:['其他','Other','Lain-lain'],
+reqs:['要求','Requirements','Keperluan'],packaging:['包装','Packaging','Pembungkusan'],cutlery:['餐具','Cutlery','Kutleri'],cutGen:['需要餐具（未细分）','Cutlery (type not stated)','Kutleri (jenis tidak dinyatakan)'],
+tableCloth:['桌布','Table cloth','Alas meja'],child:['儿童份量','Children’s portion','Porsi kanak-kanak'],invNotes:['发票要求','Invoice notes','Nota invois'],notes:['其他要求 / 备注','Other notes','Nota lain'],aiFlags:['AI 提醒','AI notes','Nota AI'],rawText:['截图原文','Original message','Mesej asal'],
+tbc:['待确认','TBC','Belum disahkan'],complete:['资料完整','All details complete','Maklumat lengkap'],toConfirm:['待确认：','To confirm: ','Perlu disahkan: '],
+newOrder:['新建订单','New order','Pesanan baru'],editOrder:['编辑订单','Edit order','Sunting pesanan'],cancel:['取消','Cancel','Batal'],save:['保存','Save','Simpan'],saved:['已保存','Saved','Disimpan'],
+back:['← 订单','← Orders','← Pesanan'],edit:['编辑','Edit','Sunting'],delete:['删除','Delete','Padam'],
+sub_over:['概览','Overview','Ringkasan'],sub_check:['用品设备','Supplies & setup','Bekalan & susunan'],sub_calc:['食材用量','Ingredients','Bahan'],sub_cost:['成本利润','Cost & profit','Kos & untung'],sub_docs:['打印文件','Documents','Dokumen'],
+price:['价格','Price','Harga'],items:['项目','Items','Item'],
+shortN:['还有 {n} 项数量不足，不能确认出货','{n} items short — cannot dispatch','{n} item tidak cukup — tidak boleh hantar'],allOk:['全部数量已核对','All quantities checked','Semua kuantiti disemak'],dispatched:['已确认出货','Dispatched','Telah dihantar'],
+need:['需要','Need','Perlu'],packedPh:['已装','Packed','Dibungkus'],enough:['够','OK','Cukup'],shortBy:['差','Short','Kurang'],notPacked:['未装','Not packed','Belum'],doneButShort:['打了勾但数量不足','Ticked but short','Ditanda tetapi kurang'],
+fillAll:['全部填入需要数量','Fill all to required','Isi semua ikut keperluan'],addCheck:['+ 加物品','+ Add item','+ Tambah item'],prepBy:['准备人','Prepared by','Disediakan oleh'],chkBy:['检查人','Checked by','Disemak oleh'],
+confirmDispatch:['确认出货','Confirm dispatch','Sahkan penghantaran'],undo:['撤销','Undo','Batal'],needNames:['请填写准备人和检查人','Fill in prepared by & checked by','Isi nama penyedia & penyemak'],cantShort:['数量不足时不能确认','Cannot confirm while short','Tidak boleh sahkan jika kurang'],add:['加入','Add','Tambah'],item:['项目','Item','Item'],
+cat_food:['食物','Food','Makanan'],cat_drink:['饮料','Drinks','Minuman'],cat_pkg:['包装','Packaging','Pembungkusan'],cat_cut:['餐具','Cutlery','Kutleri'],cat_equip:['设备','Equipment','Peralatan'],cat_confirm:['确认','Confirm','Sahkan'],cat_always:['每单必备','Every order','Setiap pesanan'],cat_other:['其他','Other','Lain-lain'],
+c_box:['餐盒（类型待确认）','Food box (type TBC)','Kotak makanan (jenis belum disahkan)'],spoon:['塑料汤匙','Plastic spoon','Sudu plastik'],fork:['塑料叉','Plastic fork','Garpu plastik'],chopsticks:['筷子','Chopsticks','Penyepit'],knife:['刀','Knife','Pisau'],straw:['吸管','Straw','Straw'],
+bowl:['饭碗','Rice bowl','Mangkuk nasi'],soupbowl:['汤碗','Soup bowl','Mangkuk sup'],cup:['杯子','Cup','Cawan'],plate:['上菜大盘','Serving plate','Pinggan hidang'],serve:['公匙 / 夹子','Serving spoon / tongs','Sudu hidang / penyepit'],cloth:['桌布','Table cloth','Alas meja'],chafing:['保温餐炉','Chafing dish','Chafing dish'],ladle:['汤勺 / 夹子','Ladle / tongs','Senduk / penyepit'],childOk:['儿童份量已确认','Children’s portion checked','Porsi kanak-kanak disemak'],cutGenRow:['餐具（种类待确认）','Cutlery (type TBC)','Kutleri (jenis belum disahkan)'],childTag:['（儿童份量）',' (child portion)',' (porsi kanak-kanak)'],
+formula:['需要量 = 份数 × 每份配方 × (1 + 损耗率)','Required = portions × recipe per portion × (1 + wastage)','Diperlukan = porsi × resipi seporsi × (1 + pembaziran)'],childF2:['儿童系数','child factor','faktor kanak-kanak'],
+noRecipe:['这些菜还没有配方：','No recipe yet: ','Belum ada resipi: '],newRecipe:['建配方','Create recipe','Cipta resipi'],ingredient:['食材','Ingredient','Bahan'],needQty:['需要量','Required','Diperlukan'],buySugg:['建议采购','Suggested buy','Cadangan beli'],estCost:['估计成本','Est. cost','Anggaran kos'],actual:['实际用量','Actual used','Guna sebenar'],foodEst:['食材估计成本','Est. ingredient cost','Anggaran kos bahan'],noPrice:['无采购价','No price','Tiada harga'],
+actualHint:['做完后填「实际用量」，配方页会显示历史实际每份用量，用来修正配方。','After the event, fill in actual used; the recipe page shows the real per-portion average so you can correct recipes.','Selepas acara, isi guna sebenar; halaman resipi menunjukkan purata sebenar seporsi untuk membetulkan resipi.'],
+totalCost:['总成本','Total cost','Jumlah kos'],perPax:['每人 / 每份成本','Cost per pax','Kos se pax'],foodBought:['食材（本单实际采购）','Ingredients (actual purchases)','Bahan (pembelian sebenar)'],foodEstL:['食材（按配方估计）','Ingredients (recipe estimate)','Bahan (anggaran resipi)'],compare:['配方估计（对比）','Recipe estimate (compare)','Anggaran resipi (banding)'],pkgCost:['包装及耗材','Packaging & supplies','Pembungkusan & bekalan'],
+otherExp:['其他开销（人工、运输等）','Other expenses (labour, transport…)','Perbelanjaan lain (buruh, pengangkutan…)'],expPh:['例如 运输','e.g. transport','cth. pengangkutan'],
+noPriceWarn:['{n} 项食材没有采购价，成本偏低。请在「采购」记录价格。','{n} ingredients have no price, so cost is understated. Record prices under Purchases.','{n} bahan tiada harga, jadi kos terkurang. Rekod harga di Pembelian.'],priceTBC:['售价待确认，利润未能计算。','Selling price TBC, profit not calculated.','Harga jual belum disahkan, untung tidak dikira.'],
+linkHint:['在「采购」记录时选这张订单，食材成本就用实际采购金额。','Link purchases to this order under Purchases to use actual costs.','Pautkan pembelian kepada pesanan ini di Pembelian untuk kos sebenar.'],
+doc_qt:['报价单 Quotation','Quotation','Sebut harga'],doc_do:['送货单 DO','Delivery order','Pesanan penghantaran'],doc_inv:['发票 Invoice','Invoice','Invois'],doc_kitchen:['厨房备餐单','Kitchen sheet','Helaian dapur'],doc_pack:['出货检查表','Packing list','Senarai bungkusan'],
+printLang:['打印语言','Print language','Bahasa cetakan'],download:['下载打印 A4','Download to print (A4)','Muat turun untuk cetak (A4)'],copyWa:['复制 WhatsApp 文本','Copy WhatsApp text','Salin teks WhatsApp'],copied:['已复制','Copied','Disalin'],
+docsHint:['下载后打开文件，会自动跳出 A4 打印。打印文件只用英文或马来文。','Open the downloaded file and it opens the A4 print dialog. Printouts are in English or Malay only.','Buka fail yang dimuat turun untuk cetak A4. Cetakan dalam Bahasa Inggeris atau Melayu sahaja.'],
+pendWarn:['这份订单还有待确认资料，文件上会印成 TBC：','This order still has TBC details, printed as TBC: ','Pesanan ini masih ada maklumat belum disahkan, dicetak sebagai TBC: '],
+importTitle:['新订单','New order','Pesanan baru'],importHint:['上传或贴上 WhatsApp 订单截图。AI 只整理截图里写明的内容，没写的标「待确认」，不会猜。您检查后才保存。截图会发送给 AI 识别。','Upload or paste a WhatsApp order screenshot. AI only takes what is written; anything missing is marked TBC, never guessed. You check before saving. The image is sent to the AI to read.','Muat naik atau tampal tangkapan skrin pesanan WhatsApp. AI hanya ambil apa yang ditulis; yang tiada ditanda TBC, tidak diteka. Anda semak sebelum simpan. Imej dihantar kepada AI.'],
+dropHere:['拖入截图，或按 Ctrl+V 贴上','Drop screenshots here or press Ctrl+V','Seret tangkapan skrin ke sini atau tekan Ctrl+V'],pick:['选择图片','Choose image','Pilih imej'],aiRun:['AI 识别','Read with AI','Baca dengan AI'],aiBusy:['识别中…','Reading…','Sedang membaca…'],clear:['清除','Clear','Kosongkan'],
+resultsHere:['识别结果会显示在这里，左边对照原图检查。','Results appear here; check them against the image.','Keputusan dipaparkan di sini; semak dengan imej.'],orderN:['订单','Order','Pesanan'],skip:['不要这张','Discard','Buang'],saveConfirm:['确认无误，保存订单','Looks right — save order','Betul — simpan pesanan'],
+aiSet:['AI 设置','AI settings','Tetapan AI'],aiProv:['AI 服务商','AI provider','Penyedia AI'],aiKey:['API Key','API key','Kunci API'],aiModel:['模型','Model','Model'],aiHint:['填入您自己的 API Key。Key 只保存在这台设备的浏览器里，不会放进备份文件。费用由 AI 服务商按用量直接向您收取。','Enter your own API key. It stays in this browser only and is not included in backups. The provider bills you directly by usage.','Masukkan kunci API anda sendiri. Ia disimpan dalam pelayar ini sahaja dan tidak termasuk dalam sandaran. Penyedia mengebil anda mengikut penggunaan.'],aiTest:['测试连接','Test connection','Uji sambungan'],aiOk:['连接成功','Connected','Berjaya disambung'],noAIsa:['还没设置 AI。请到「设置 → AI 设置」填入 API Key，或用「手动新建」。','AI isn’t set up. Add an API key in Settings → AI settings, or use manual entry.','AI belum ditetapkan. Masukkan kunci API di Tetapan → Tetapan AI, atau guna isi manual.'],noAI:['这个视图不能调用 AI，请用「手动新建」。','AI isn’t available here — use manual entry.','AI tidak tersedia di sini — guna isi manual.'],noOrders:['没有识别到订单。','No orders found.','Tiada pesanan dijumpai.'],aiFail:['识别失败：','Failed: ','Gagal: '],
+recipesTitle:['配方（每份用量）','Recipes (per portion)','Resipi (seporsi)'],recipesHint:['订单菜名包含配方名或别名时会自动套用，例如「mee goreng + telur mata」会用两个配方。','A recipe is applied when an order item contains its name or alias, e.g. “mee goreng + telur mata” uses two recipes.','Resipi digunakan apabila nama item mengandungi nama atau alias resipi, cth. “mee goreng + telur mata” guna dua resipi.'],
+newRecipeBtn:['新配方','New recipe','Resipi baru'],aliases:['别名（逗号分隔）','Aliases (comma separated)','Alias (dipisah koma)'],ingCount:['食材数','Ingredients','Bahan'],waste:['损耗 %','Wastage %','Pembaziran %'],hist:['历史实际','Actual history','Sejarah sebenar'],records:['次记录','records','rekod'],
+noRecipes:['还没有配方。为常做的菜建立每份用量，订单就会自动算食材。','No recipes yet. Add per-portion amounts for regular dishes and orders will calculate ingredients.','Tiada resipi lagi. Tambah jumlah seporsi untuk hidangan biasa.'],
+recipeName:['菜名','Dish name','Nama hidangan'],perPortion:['每份','Per portion','Seporsi'],useIt:['采用','Use','Guna'],addIng:['+ 加食材','+ Add ingredient','+ Tambah bahan'],aiEst:['AI 参考已有配方估算','AI estimate from my recipes','Anggaran AI dari resipi saya'],estimating:['估算中…','Estimating…','Menganggar…'],methodNotes:['做法 / 备注','Method / notes','Cara / nota'],saveRecipe:['保存配方','Save recipe','Simpan resipi'],needName:['请填菜名','Enter a dish name','Isi nama hidangan'],
+st_draft:['草稿','Draft','Draf'],st_ai:['AI 估算','AI estimate','Anggaran AI'],st_demo:['示范','Demo','Demo'],st_ok:['已确认','Confirmed','Disahkan'],
+buyTitle:['食材采购','Ingredient purchases','Pembelian bahan'],monthBuy:['本月采购','Bought this month','Beli bulan ini'],buyRecs:['采购记录','Purchase records','Rekod pembelian'],ingN:['食材','Ingredients','Bahan'],recordBuy:['记录一笔采购','Record a purchase','Rekod pembelian'],amount:['金额 RM','Amount RM','Jumlah RM'],supplier:['供应商','Supplier','Pembekal'],forOrder:['用于订单（可选）','For order (optional)','Untuk pesanan (pilihan)'],stock:['一般库存','General stock','Stok am'],saveBuy:['保存采购','Save purchase','Simpan pembelian'],needBuy:['请填食材、数量和金额','Fill in ingredient, quantity and amount','Isi bahan, kuantiti dan jumlah'],noBuys:['还没有采购记录。','No purchases yet.','Tiada pembelian lagi.'],
+ingMaster:['食材资料（采购包装规格，用于建议采购数量）','Ingredients (pack size, for suggested buying)','Bahan (saiz pek, untuk cadangan beli)'],perPack:['每包','Per pack','Sepek'],latest:['最新单价','Latest price','Harga terkini'],newIng:['新食材名称','New ingredient','Bahan baru'],addIng2:['加食材','Add','Tambah'],confirmDelBuy:['删除这笔采购？','Delete this purchase?','Padam pembelian ini?'],confirmDelIng:['删除这个食材资料？（采购记录保留）','Delete this ingredient? (purchases are kept)','Padam bahan ini? (pembelian disimpan)'],
+setTitle:['设置与备份','Settings & backup','Tetapan & sandaran'],company:['公司资料（印在报价单、DO、发票上）','Company details (printed on quotation, DO, invoice)','Maklumat syarikat (dicetak pada sebut harga, DO, invois)'],bizName:['公司名称','Company name','Nama syarikat'],regNo:['注册号 SSM','Registration no. (SSM)','No. pendaftaran (SSM)'],address:['地址','Address','Alamat'],phone:['电话','Phone','Telefon'],email:['电邮','Email','E-mel'],
+bank:['付款资料（银行户口，印在发票上）','Payment details (bank account, on invoice)','Butiran bayaran (akaun bank, pada invois)'],qtTerms:['报价条款','Quotation terms','Terma sebut harga'],invTerms:['发票条款','Invoice terms','Terma invois'],validDays:['报价有效天数','Quotation valid (days)','Sah sebut harga (hari)'],defPrint:['默认打印语言','Default print language','Bahasa cetakan lalai'],
+kitchenSet:['厨房设置','Kitchen settings','Tetapan dapur'],childF:['儿童份量系数','Children’s portion factor','Faktor porsi kanak-kanak'],defWaste:['默认损耗 %','Default wastage %','Pembaziran lalai %'],alwaysL:['每单必备检查项（名称|pack 每份 / pax 每人 / order 每单|数量）','Always-pack items (name|pack / pax / order|qty)','Item wajib (nama|pack / pax / order|kuantiti)'],suppliesL:['包装耗材单价（名称|RM，名称与检查项相同就计入成本）','Supply prices (name|RM, matched to checklist names)','Harga bekalan (nama|RM, dipadankan dengan senarai semak)'],saveSet:['保存设置','Save settings','Simpan tetapan'],
+backup:['备份','Backup','Sandaran'],backupDb:['资料已保存在这个网页的云端，换设备打开同一个链接也看得到。建议每月导出一次备份。','Data is saved online with this page and opens on any device with the same link. Export a backup monthly.','Data disimpan dalam talian; buka pada mana-mana peranti dengan pautan sama. Eksport sandaran setiap bulan.'],backupLocal:['目前是本机模式，资料只在这个浏览器里，请定期导出备份。','Local mode: data is only in this browser. Export backups regularly.','Mod tempatan: data hanya dalam pelayar ini. Eksport sandaran selalu.'],
+exportB:['导出备份','Export backup','Eksport sandaran'],importB:['导入备份','Import backup','Import sandaran'],importConfirm:['导入 {n} 条记录？相同编号会被覆盖，其他记录保留。','Import {n} records? Matching records are overwritten, others kept.','Import {n} rekod? Rekod sama akan ditulis ganti, lain disimpan.'],imported:['已导入','Imported','Diimport'],badFile:['文件无法读取','Can’t read that file','Fail tidak boleh dibaca'],
+ok:['确定','OK','OK'],confirmDelOrder:['删除订单 {x}？不能撤销。','Delete order {x}? This can’t be undone.','Padam pesanan {x}? Tidak boleh dibatalkan.'],confirmDelRecipe:['删除这个配方？','Delete this recipe?','Padam resipi ini?'],notFound:['找不到这张订单。','Order not found.','Pesanan tidak dijumpai.'],
+noDownload:['这个视图不能下载文件','Downloads aren’t available here','Muat turun tidak tersedia di sini'],declined:['已取消','Cancelled','Dibatalkan'],saveFail:['保存失败：','Save failed: ','Gagal simpan: '],
+s_Pending:['待确认','Pending','Menunggu'],s_Confirmed:['已确认','Confirmed','Disahkan'],s_Preparing:['备餐中','Preparing','Sedang disediakan'],s_Ready:['已备好','Ready','Siap'],s_Dispatched:['已出货','Dispatched','Dihantar'],s_Completed:['已完成','Completed','Selesai'],s_Cancelled:['已取消','Cancelled','Dibatalkan'],
+sv_packed:['打包 / 份数','Packed meals','Makanan berbungkus'],sv_round_table:['圆桌','Round table','Meja bulat'],sv_buffet:['Buffet 自助','Buffet','Bufet'],sv_other:['其他','Other','Lain-lain'],
+/* print-only (中文 column unused for printing) */
+P_qt:['','QUOTATION','SEBUT HARGA'],P_do:['','DELIVERY ORDER','PESANAN PENGHANTARAN'],P_inv:['','INVOICE','INVOIS'],P_kitchen:['','KITCHEN PREPARATION SHEET','HELAIAN PENYEDIAAN DAPUR'],P_pack:['','PACKING & DISPATCH CHECKLIST','SENARAI SEMAK BUNGKUSAN & PENGHANTARAN'],
+P_validUntil:['','Valid until','Sah sehingga'],P_billTo:['','Bill to','Kepada'],P_deliverTo:['','Deliver to','Hantar kepada'],P_eventDate:['','Event date','Tarikh acara'],P_desc:['','Description','Keterangan'],P_uprice:['','Unit price (RM)','Harga seunit (RM)'],P_amount:['','Amount (RM)','Jumlah (RM)'],
+P_subtotal:['','Subtotal','Jumlah kecil'],P_total:['','Total (RM)','Jumlah (RM)'],P_depositPaid:['','Less: deposit','Tolak: deposit'],P_balance:['','Balance due (RM)','Baki perlu dibayar (RM)'],P_menuPkg:['','Menu package','Pakej menu'],P_ref:['','Ref.','Ruj.'],
+P_payment:['','Payment details','Butiran pembayaran'],P_terms:['','Terms','Terma'],P_receivedBy:['','Received by (name, signature & stamp)','Diterima oleh (nama, tandatangan & cop)'],P_deliveredBy:['','Delivered by','Dihantar oleh'],P_authorised:['','Authorised signature','Tandatangan sah'],P_customerAccept:['','Customer acceptance','Pengesahan pelanggan'],
+P_ingredients:['','Ingredients required (incl. wastage)','Bahan diperlukan (termasuk pembaziran)'],P_chef:['','Chef','Tukang masak'],P_readyTime:['','Ready time','Masa siap'],P_supervisor:['','Supervisor','Penyelia'],P_dispatchTime:['','Dispatch time','Masa penghantaran'],
+P_computer:['','This is a computer-generated document.','Dokumen ini dijana oleh komputer.'],P_thanks:['','Thank you for your order.','Terima kasih atas pesanan anda.'],P_part:['','Invoice','Invois'],P_of:['','of','daripada'],P_draft:['','DRAFT — details to be confirmed','DRAF — maklumat belum disahkan'],
+receiptReview:['检查单据内容','Check receipt items','Semak item resit'],
+cat_setup:['布置','Setup','Susun atur'],and:['、',' and ',' dan '],
+rq_pack:['包装：{x}','Packing: {x}','Pembungkusan: {x}'],rq_child:['每份按儿童份量',"Children's portion for every pack",'Porsi kanak-kanak untuk setiap pek'],rq_cut:['提供餐具：{x}','Provide {x}','Sediakan {x}'],rq_cutgen:['提供餐具（种类待确认）','Provide cutlery (type to be confirmed)','Sediakan kutleri (jenis belum disahkan)'],rq_cloth:['提供桌布','Provide table cloth','Sediakan alas meja'],rq_setup:['需要布置（见检查表）','Buffet setup required (see checklist)','Susun atur bufet diperlukan (lihat senarai semak)'],
+extrasL:['每单物品（这张订单不需要就取消勾选）','Extras for this order (untick if not needed)','Item tambahan pesanan ini (nyahtanda jika tidak perlu)'],setupNeed:['需要布置','Buffet setup','Susun atur bufet'],
+setupTitle:['布置器皿','Setup equipment','Peralatan susun atur'],autoCalc:['自动计算','Auto calculate','Kira automatik'],aiSuggest:['AI 建议','AI suggest','Cadangan AI'],saveSetup:['保存布置','Save setup','Simpan susun atur'],
+setupHint:['按菜式自动配托盘、支架、长桌、桌布和饮料壶，数量可以自己改。保存后会出现在上面的检查表和出货检查表。','Trays, stands, tables, cloths and jugs are matched to the menu. Edit as needed; saved rows appear in the checklist and packing list.','Dulang, kaki, meja, alas dan jag dipadankan dengan menu. Ubah jika perlu; baris disimpan masuk ke senarai semak.'],
+setupOff:['这张订单不需要布置。需要的话在「编辑」勾选「需要布置」。','No setup for this order. Tick “Buffet setup” in Edit if needed.','Tiada susun atur. Tanda “Susun atur bufet” di Sunting jika perlu.'],
+termsTitle:['条款（可存多个，选一个默认，每张订单可以另选）','Terms (save several, pick a default, change per order)','Terma (simpan beberapa, pilih lalai, tukar setiap pesanan)'],qtTermsH:['报价单条款','Quotation terms','Terma sebut harga'],invTermsH:['发票付款条款','Invoice payment terms','Terma bayaran invois'],
+termName:['名称（自己看的）','Name (for you)','Nama (untuk anda)'],termText:['内容（印在文件上，英文或马来文）','Text (printed, English or Malay)','Teks (dicetak, Inggeris atau Melayu)'],isDefault:['默认','Default','Lalai'],addTerm:['+ 加条款','+ Add terms','+ Tambah terma'],noTerms:['不印条款','No terms','Tiada terma'],termsFor:['条款','Terms','Terma'],
+logo:['店名 Logo','Logo','Logo'],uploadLogo:['上传 Logo','Upload logo','Muat naik logo'],removeX:['移除','Remove','Buang'],
+sigTitle:['电子签名','E-signature','Tandatangan elektronik'],sigDraw:['在框里用鼠标或手指签名','Sign in the box with mouse or finger','Tandatangan dalam kotak'],sigClear:['重签','Clear','Padam'],sigSave:['用这个签名','Use this signature','Guna tandatangan ini'],sigUpload:['或上传签名图片','Or upload an image','Atau muat naik imej'],sigName:['签名下方的名字 / 职位','Name / title under signature','Nama / jawatan bawah tandatangan'],
+stampTitle:['公司盖章','Company stamp','Cop syarikat'],uploadStamp:['上传盖章图片','Upload stamp image','Muat naik imej cop'],stampHint:['用手机拍盖在白纸上的印章，背景越白越好，系统会自动去掉白底。','Photograph the stamp on white paper; the white background is removed automatically.','Ambil gambar cop atas kertas putih; latar putih dibuang automatik.'],stampDoc:['盖上公司章','Add company stamp','Tambah cop syarikat'],notifyTitle:['通知员工','Notify staff','Maklumkan staf'],notifyHint:['把订单发到员工群，或加入共享的 Google 日历让员工手机自动提醒。','Send the order to the staff group, or add it to the shared Google Calendar so staff phones get reminders.','Hantar pesanan ke kumpulan staf, atau tambah ke Google Calendar dikongsi supaya telefon staf dapat peringatan.'],supHint:['这里是出货要带的东西（自动计算）。可以加额外物品、调整自助餐摆台设备。打印请到「打印文件 → 出货检查表」。','Everything to bring (calculated automatically). Add extra items or adjust the buffet setup here. Print it from Documents → Packing checklist.','Semua barang untuk dibawa (dikira automatik). Tambah item atau ubah susunan bufet di sini. Cetak dari Dokumen → Senarai semak.'],pdf:['导出 PDF','Export PDF','Eksport PDF'],pdfBusy:['正在生成 PDF…','Making PDF…','Menjana PDF…'],pdfFail:['PDF 生成失败：','PDF failed: ','PDF gagal: '],P_supplies:['','Disposables & supplies to prepare','Barang pakai buang & bekalan untuk disediakan'],P_inStock:['','In stock','Stok ada'],P_toBuy:['','To buy','Perlu beli'],waShare:['分享到 WhatsApp','Share to WhatsApp','Kongsi ke WhatsApp'],gcal:['加入 Google 日历','Add to Google Calendar','Tambah ke Google Calendar'],icsOne:['日历文件 (.ics)','Calendar file (.ics)','Fail kalendar (.ics)'],icsAll:['全部订单加入日历','All orders to calendar','Semua pesanan ke kalendar'],noDateCal:['订单还没有日期，无法加入日历','This order has no date yet','Pesanan ini belum ada tarikh'],noUpcoming:['没有即将到来的订单','No upcoming orders','Tiada pesanan akan datang'],
+signDoc:['自动签上电子签名','Add my e-signature','Tambah tandatangan saya'],noSig:['还没有电子签名，到「设置」签一个。','No e-signature yet. Add one in Settings.','Tiada tandatangan lagi. Tambah di Tetapan.'],
+splitInv:['分开开发票','Split invoices','Pecahkan invois'],splitHint:['每项选第几张发票。客人在 WhatsApp 写明要分开时，AI 录单会自动设好，这里可以改。','Pick the invoice number for each item. AI sets this when the customer asks for separate invoices; change it here.','Pilih nombor invois setiap item. AI tetapkan jika pelanggan minta invois berasingan.'],
+childPct:['儿童份量 = 大人份量的 %',"Children's portion = % of adult portion",'Porsi kanak-kanak = % porsi dewasa'],wastePct:['多准备 %（损耗 / 预留）','Extra % (wastage / buffer)','Tambahan % (pembaziran / simpanan)'],
+kitchenHelp:['例子：炒面每份 150g，100 份，多准备 5%，就是 150g × 100 × 1.05 = 15.75kg。如果是儿童份量 70%，再 × 0.7 = 11kg。不确定就先用 5%，做几次后在「食材用量」填实际用量，系统会算出真实的每份用量给您参考。','Example: mee goreng 150g per pack, 100 packs, 5% extra = 150g × 100 × 1.05 = 15.75kg. With a 70% children’s portion, × 0.7 = 11kg. Start with 5%; after recording actual usage a few times the system shows the real per-portion average.','Contoh: mee goreng 150g sepek, 100 pek, tambahan 5% = 150g × 100 × 1.05 = 15.75kg. Porsi kanak-kanak 70%, × 0.7 = 11kg. Mula dengan 5%; selepas merekod guna sebenar beberapa kali, sistem tunjuk purata sebenar.'],
+equipSet:['布置设定','Setup settings','Tetapan susun atur'],hotMl:['热饮每人 ml','Hot drink per pax (ml)','Minuman panas se pax (ml)'],coldMl:['冷饮每人 ml','Cold drink per pax (ml)','Minuman sejuk se pax (ml)'],hotJugL:['热饮壶容量 L','Hot jug size (L)','Saiz jag panas (L)'],coldJugL:['冷饮玻璃 Jug 容量 L','Cold glass jug size (L)','Saiz jag kaca sejuk (L)'],catalog:['器皿清单（一行一种，自动计算和 AI 会用）','Equipment list (one per line, used by auto & AI)','Senarai peralatan (satu sebaris)'],
+exName:['物品','Item','Item'],exPer:['数量按','Count per','Kira ikut'],per_pack:['每份','per pack','setiap pek'],per_pax:['每人','per pax','setiap pax'],per_order:['每单固定','per order','setiap pesanan'],exOn:['新订单默认勾选','On for new orders','Aktif untuk pesanan baru'],addRow:['+ 加一行','+ Add row','+ Tambah baris'],
+scanReceipt:['拍照 / 上传采购单据，AI 录入','Snap or upload a purchase receipt','Ambil gambar resit pembelian'],receiptHint:['AI 会读出食材、数量和金额，对照您已有的食材名称；新食材会自动加入。保存前可以修改。','AI reads ingredients, quantities and amounts and matches your ingredient names; new ingredients are added. Check before saving.','AI baca bahan, kuantiti dan jumlah serta padankan nama bahan anda; bahan baru ditambah. Semak sebelum simpan.'],
+saveAll:['全部保存','Save all','Simpan semua'],newTag:['新食材','new','baru'],include:['收录','Include','Masukkan'],
+polish:['AI 润色句子','AI tidy wording','AI kemaskan ayat'],polishing:['润色中…','Tidying…','Mengemas…'],
+P_actualPrep:['','Actual prepared','Disediakan sebenar'],P_estimate:['','System estimate','Anggaran sistem'],P_extraIng:['','Other ingredients','Bahan lain'],P_remarks:['','Remarks','Catatan'],
+
+};
+if(window.TASTY_STANDALONE)L.noAI=L.noAIsa;
+let LANG=1;try{const v=localStorage.getItem('tasty-lang');if(v!=null)LANG=+v;else LANG=0}catch(e){LANG=0}
+const t=(k,p)=>{let s=(L[k]||[k,k,k])[LANG]||(L[k]||[])[1]||k;if(p)Object.entries(p).forEach(([a,b])=>s=s.replace('{'+a+'}',b));return s};
+let PL=1;/* print language index: 1 en, 2 ms */
+const pt=(k,p)=>{let s=(L[k]||[k,k,k])[PL]||(L[k]||[])[1]||k;if(p)Object.entries(p).forEach(([a,b])=>s=s.replace('{'+a+'}',b));return s};
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const num=v=>{const n=parseFloat(String(v??'').replace(/[^\d.\-]/g,''));return isFinite(n)?n:null};
+const rm=v=>v==null||!isFinite(v)?'—':'RM'+money(v);
+const money=v=>(Math.round(v*100)/100).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+const r2=v=>Math.round(v*100)/100;
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const todayStr=()=>ymd(new Date());
+const addDays=(s,n)=>{const d=parseD(s)||new Date();d.setDate(d.getDate()+n);return ymd(d)};
+const WD=[['日','一','二','三','四','五','六'],['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],['Ahd','Isn','Sel','Rab','Kha','Jum','Sab']];
+const parseD=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]):null};
+const fmtD=(s,li)=>{const d=parseD(s);li=li??LANG;return d?pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()+' ('+(li===0?'周':'')+WD[li][d.getDay()]+')':''};
+const fmtT=s=>{const m=/^(\d\d?):(\d\d)/.exec(s||'');if(!m)return '';let h=+m[1];const ap=h>=12?'pm':'am';h=h%12||12;return h+':'+m[2]+ap};
+const toast=msg=>{const d=document.createElement('div');d.className='toast';d.textContent=msg;document.body.append(d);setTimeout(()=>d.remove(),2600)};
+const STATUSES=['Pending','Confirmed','Preparing','Ready','Dispatched','Completed','Cancelled'];
+const SERVICES=['packed','round_table','buffet','other'];
+const CUTS=['spoon','fork','chopsticks','knife','straw'];
+const RST={'示范':'demo','草稿':'draft','AI估算':'ai','已确认':'ok'};
+
+/* ---------- storage: claude db when available, else this browser ---------- */
+const COLS=['orders','recipes','ingredients','purchases','settings'];
+let S={};COLS.forEach(c=>S[c]={});
+let db=null,mode='local';
+const LK='tasty-catering-v1';
+try{const j=JSON.parse(localStorage.getItem(LK)||'null');if(j)COLS.forEach(c=>S[c]=j[c]||{})}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}};
+const clean=o=>JSON.parse(JSON.stringify(o));
+function put(col,obj,quiet){obj.updatedAt=Date.now();S[col][obj.id]=obj;
+  if(db)db.collection(col).doc(obj.id).set(clean(obj)).catch(e=>toast(t('saveFail')+(e.message||e.code)));else saveLocal();
+  if(!quiet)render()}
+function del(col,id){delete S[col][id];if(db)db.collection(col).doc(id).delete().catch(e=>toast(t('saveFail')+(e.message||e.code)));else saveLocal();render()}
+const list=c=>Object.values(S[c]);
+const DEF_TERMS=[{id:'q1',type:'qt',name:'Deposit 50%',text:'A 50% deposit is required to confirm the order. The balance is payable on the event day.'},
+  {id:'i1',type:'inv',name:'现金 Cash',text:'Payment in cash upon delivery.'},
+  {id:'i2',type:'inv',name:'7 天 7 days',text:'Payment is due within 7 days from the invoice date.'},
+  {id:'i3',type:'inv',name:'政府部门 LO',text:'Payment upon receipt of the Local Order (LO), within 60 days from the invoice date.'}];
+const DEF_EXTRAS=[{name:'Tissue',per:'pack',qty:1,on:true},{name:'Wet tissue',per:'pack',qty:1,on:false},{name:'Rubbish bag',per:'order',qty:1,on:false},{name:'Invoice / DO copy',per:'order',qty:1,on:true}];
+const DEF_CATALOG='Long tray (deep)\nLong tray (shallow)\nShort tray\nRound tray (Apollo)\nTray stand / chafing stand\nCake basket\nServing spoon / tongs\nSoup ladle\nLong table\nTable cloth\nTable skirting\nDecoration set\nHot drink jug\nDouble jug dispenser\nGlass jug (cold)\nCups';
+const set=()=>{const s=Object.assign({business:'Tasty Catering',regNo:'',address:'',phone:'',email:'',bank:'',validDays:14,printLang:1,childFactor:0.7,waste:5,logo:'',sig:'',sigName:'',
+  supplies:'Paper food box|0.35\nPlastic spoon|0.04\nPlastic fork|0.04\nTissue|0.03',hotMl:200,coldMl:300,hotJugL:3,coldJugL:5,catalog:DEF_CATALOG},S.settings.main||{});
+  if(!Array.isArray(s.terms)){s.terms=clean(DEF_TERMS);if(s.qtTerms)s.terms[0].text=s.qtTerms;if(s.invTerms&&s.invTerms!=='Payment within 7 days.')s.terms.push({id:'i4',type:'inv',name:'Custom',text:s.invTerms})}
+  if(!s.defQt)s.defQt='q1';if(!s.defInv)s.defInv='i2';
+  if(!Array.isArray(s.extrasRows))s.extrasRows=clean(DEF_EXTRAS);
+  return s};
+const exOn=(o,x)=>o.extras&&x.name in o.extras?!!o.extras[x.name]:!!x.on;
+const okImg=u=>typeof u==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(u);
+
+
+/* ---------- view state ---------- */
+let V={v:'home'};let held=false;
+const FORMVIEWS=['import','orderedit','recipe','settings'];
+const go=v=>{V=v;held=false;RC=null;render();scrollTo(0,0)};
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)go({v:b.dataset.v})};
+$('#langsw').onclick=e=>{const b=e.target.closest('button');if(!b)return;LANG=+b.dataset.l;try{localStorage.setItem('tasty-lang',LANG)}catch(x){}
+  const r=$('#main').querySelector('[data-keep]');if(FORMVIEWS.includes(V.v)&&r&&V.v==='orderedit')readForm(r,V.draft);render()};
+const typing=()=>{const a=document.activeElement;return a&&$('#main').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)};
+function remoteRender(){if(FORMVIEWS.includes(V.v)||typing()){held=true;return}render()}
+document.addEventListener('focusout',()=>{if(held&&!FORMVIEWS.includes(V.v))setTimeout(()=>{if(!typing()){held=false;render()}},50)});
+
+/* ---------- order logic ---------- */
+const isFood=i=>i.kind!=='drink'&&i.kind!=='other';
+function totalPacks(o){return (o.items||[]).filter(isFood).reduce((s,i)=>s+(num(i.qty)||0),0)}
+function headcount(o){return num(o.pax)||(num(o.tables)&&num(o.paxPerTable)?num(o.tables)*num(o.paxPerTable):null)||totalPacks(o)||null}
+/* priced lines for quotation / invoice */
+function priceLines(o,tr){tr=tr||t;const ls=[];const ppp=num(o.pricePerPax);const its=o.items||[];
+  if(num(o.total)){ls.push({desc:o.event||tr('P_menuPkg'),sub:its.map(i=>i.name).join(', '),qty:1,unit:'',price:num(o.total),amount:num(o.total),grp:'1'});}
+  else{
+    const pkg=o.service&&o.service!=='packed';
+    if(pkg){const hc=headcount(o);ls.push({desc:(o.event||tr('P_menuPkg'))+(num(o.tables)?' ('+o.tables+' '+tr('tables')+(num(o.paxPerTable)?' × '+o.paxPerTable+' pax':'')+')':''),sub:its.filter(i=>!num(i.unitPrice)).map(i=>i.name).join(', '),qty:hc,unit:'pax',price:ppp,amount:hc&&ppp?hc*ppp:null,grp:'1'})}
+    its.forEach(i=>{const up=num(i.unitPrice);if(pkg&&!up)return;const price=up??(isFood(i)&&ppp?ppp:null);const q=num(i.qty);
+      ls.push({desc:i.name,sub:i.note||'',qty:q,unit:i.unit||'',price,amount:price!=null&&q!=null?price*q:null,grp:String(i.inv||'1')})})}
+  if(num(o.deliveryFee))ls.push({desc:tr('delivery').replace(/ ?RM$/,''),sub:'',qty:1,unit:'',price:num(o.deliveryFee),amount:num(o.deliveryFee),grp:'1'});
+  return ls}
+function revenue(o){const ls=priceLines(o);if(!ls.length)return null;const s=ls.reduce((a,l)=>a+(l.amount||0),0);return s||null}
+function missing(o){const m=[];
+  if(!o.customer)m.push(['customer',t('customer')]);if(!o.date)m.push(['date',t('date')]);if(!o.time)m.push(['time',t('time')]);
+  if(!o.venue)m.push(['venue',t('venue')]);if(!(o.items||[]).length)m.push(['items',t('menu')]);if(!o.service)m.push(['service',t('service')]);
+  if(o.service==='packed'||!o.service)(o.items||[]).forEach((i,k)=>{if(!num(i.qty))m.push(['item'+k,i.name+' · '+t('qty')])});
+  else if(!headcount(o))m.push(['pax',t('paxTotal')]);
+  const ls=priceLines(o);if(!ls.length||ls.every(l=>l.amount==null))m.push(['price',t('price')]);
+  else if(!num(o.total))(o.items||[]).forEach((i,k)=>{if(!ls.some(l=>l.desc===i.name&&l.amount!=null)&&!(o.service&&o.service!=='packed'&&!num(i.unitPrice)))m.push(['iprice'+k,i.name+' · '+t('price')])});
+  if(o.service==='packed'&&!o.packaging)m.push(['packaging',t('packaging')]);
+  return m}
+function nextNo(){const y=new Date().getFullYear();let mx=0;list('orders').forEach(o=>{const m=/^ORD-(\d{4})-(\d+)/.exec(o.no||'');if(m&&+m[1]===y)mx=Math.max(mx,+m[2])});return 'ORD-'+y+'-'+String(mx+1).padStart(3,'0')}
+const docNo=(o,p)=>(o.no||'ORD-DRAFT').replace(/^ORD/,p);
+function blankOrder(){return{id:uid(),no:'',status:'Pending',customer:'',contact:'',event:'',venue:'',date:'',time:'',service:'',pax:'',tables:'',paxPerTable:'',pricePerPax:'',total:'',deposit:'',deliveryFee:'',items:[],packaging:'',cutlery:[],cutleryGeneral:false,tableCloth:false,childPortion:false,invoiceNotes:'',notes:'',rawText:'',flags:[],check:{rows:{},extra:[]},actual:{},expenses:[]}}
+
+/* checklist derivation: name is {k:key} (translated) or {x:text} (as typed) */
+function deriveRows(o){const st=set(),rows=[],packs=totalPacks(o),hc=headcount(o)||0,rt=o.service==='round_table',tb=num(o.tables)||0,its=o.items||[];
+  const add=(key,cat,name,req,unit,child)=>{if(req>0)rows.push({key,cat,name,req:Math.ceil(req),unit:unit||'',child})};
+  its.forEach((i,k)=>{const q=num(i.qty);
+    if(rt&&isFood(i))add('food'+k,'cat_food',{x:i.name},q||tb,q?(i.unit||''):'tables',o.childPortion);
+    else add('food'+k,i.kind==='drink'?'cat_drink':'cat_food',{x:i.name},q||hc,q?(i.unit||'packs'):'pax',o.childPortion&&isFood(i))});
+  const per=o.service==='packed'?packs:hc;
+  if(o.service==='packed')add('pkg','cat_pkg',o.packaging?{x:o.packaging}:{k:'c_box'},packs,'pcs');
+  (o.cutlery||[]).forEach(c=>add('cut_'+c,'cat_cut',{k:c},per,'pcs'));
+  if(rt){const dishes=its.filter(i=>i.kind==='food'&&!/steam(ed)? rice|nasi putih|白饭/i.test(i.name)).length;
+    if(o.cutleryGeneral||(o.cutlery||[]).length){add('rt_bowl','cat_cut',{k:'bowl'},hc,'pcs');add('rt_spoon','cat_cut',{k:'spoon'},hc,'pcs');add('rt_chop','cat_cut',{k:'chopsticks'},hc,'pairs');add('rt_fork','cat_cut',{k:'fork'},hc,'pcs')}
+    if(its.some(i=>/soup|\bsup\b|汤/i.test(i.name)))add('rt_soupbowl','cat_cut',{k:'soupbowl'},hc,'pcs');
+    if(its.some(i=>i.kind==='drink'))add('rt_cup','cat_cut',{k:'cup'},hc,'pcs');
+    add('rt_plate','cat_equip',{k:'plate'},dishes*tb,'pcs');add('rt_serve','cat_equip',{k:'serve'},dishes*tb,'pcs')}
+  else if(o.cutleryGeneral&&!(o.cutlery||[]).length)add('cut_gen','cat_cut',{k:'cutGenRow'},per,'sets');
+  if(o.tableCloth&&!(o.setup&&(o.setupRows||[]).some(r=>/table cloth|alas/i.test(r.name))))add('cloth','cat_equip',{k:'cloth'},tb||1,'pcs');
+  if(o.setup)(o.setupRows||[]).forEach((r,k)=>add('su'+k+'_'+norm(r.name).replace(/ /g,'_'),'cat_setup',{x:r.name},num(r.qty)||0,''));
+  if(o.childPortion)add('child','cat_confirm',{k:'childOk'},1,'');
+  st.extrasRows.forEach(x=>{if(!x.name||!exOn(o,x))return;const f=num(x.qty)||1;add('ex_'+norm(x.name).replace(/ /g,'_'),'cat_always',{x:x.name},x.per==='pack'?per*f:x.per==='pax'?hc*f:f,'')});
+  (o.check?.extra||[]).forEach(x=>add(x.key,'cat_other',{x:x.name},num(x.req)||0,x.unit||''));
+  const saved=o.check?.rows||{};rows.forEach(r=>{const s=saved[r.key]||{};r.packed=s.packed??'';r.done=!!s.done;r.ok=(num(r.packed)||0)>=r.req});
+  const CO=['cat_food','cat_drink','cat_pkg','cat_cut','cat_equip','cat_setup','cat_confirm','cat_always','cat_other'];rows.forEach((r,i)=>r._i=i);rows.sort((a,b)=>CO.indexOf(a.cat)-CO.indexOf(b.cat)||a._i-b._i);
+  return rows}
+/* buffet setup: rule-based estimate */
+function autoSetup(o){const st=set(),hc=headcount(o)||0,out={};const add=(n,q,note)=>{if(q<=0)return;out[n]=out[n]||{name:n,qty:0,note:[]};out[n].qty+=q;if(note)out[n].note.push(note)};
+  let trays=0;(o.items||[]).forEach(i=>{const n=i.name;if(i.kind==='drink'){
+      const hot=/teh|kopi|coffee|tea|milo|hot|panas|nescafe/i.test(n)&&!/ice|ais|sejuk|cold|iced/i.test(n);
+      const ml=num(hot?st.hotMl:st.coldMl)||250,jl=num(hot?st.hotJugL:st.coldJugL)||5;const L=hc*ml/1000;const j=Math.max(1,Math.ceil(L/jl));
+      add(hot?'Hot drink jug':'Glass jug (cold)',j,n+': '+hc+' pax × '+ml+'ml = '+r2(L)+'L ÷ '+jl+'L');add('Cups',hc,'');return}
+    if(i.kind!=='food')return;
+    let tray='Long tray (shallow)';
+    if(/kuih|kueh|cake|kek|pastry|puff|karipap|donut|roti|bun|pau|tart|biscuit|糕|饼/i.test(n))tray='Cake basket';
+    else if(/buah|fruit|rojak|水果/i.test(n))tray='Round tray (Apollo)';
+    else if(/soup|\bsup\b|curry|kari|gulai|masak lemak|kuah|bubur|porridge|sago|bubur|汤|咖喱/i.test(n))tray='Long tray (deep)';
+    else if(/nasi|rice|mee|mi |noodle|bihun|bee hoon|mee hoon|kuey|kway|饭|面|米粉/i.test(n))tray='Long tray (deep)';
+    add(tray,1,n);trays++;if(tray!=='Cake basket'){add('Tray stand / chafing stand',1,'');add('Serving spoon / tongs',1,'')}
+    if(/soup|\bsup\b|sago|bubur|汤/i.test(n))add('Soup ladle',1,'')});
+  const hasDrink=(o.items||[]).some(i=>i.kind==='drink');const tables=Math.ceil(trays/5)+(hasDrink?1:0);
+  add('Long table',tables,trays+' trays ÷ 5'+(hasDrink?' + 1 drinks':''));add('Table cloth',tables,'');add('Table skirting',tables,'');add('Decoration set',1,'');
+  return Object.values(out).map(x=>({name:x.name,qty:String(x.qty),note:x.note.filter(Boolean).join('; ')}))}
+const rowName=(r,tr)=>(r.name.k?tr(r.name.k):r.name.x)+(r.child?tr('childTag'):'');
+const rowNameEn=r=>r.name.k?L[r.name.k][1]:r.name.x;
+
+/* recipes / ingredient calc */
+const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9一-鿿]+/g,' ').trim();
+function matchRecipes(name){const n=' '+norm(name)+' ';const cands=[];
+  list('recipes').forEach(r=>[r.name,...String(r.aliases||'').split(/[,，;]/)].forEach(a=>{const x=norm(a);if(x&&n.includes(' '+x+' '))cands.push({r,x,at:n.indexOf(' '+x+' ')})}));
+  cands.sort((a,b)=>b.x.length-a.x.length);const used=[],out=[];
+  cands.forEach(c=>{const s=c.at,e=c.at+c.x.length+1;if(used.some(u=>s<u[1]&&e>u[0])||out.includes(c.r))return;used.push([s,e]);out.push(c.r)});return out}
+const BASE={g:['g',1],kg:['g',1000],ml:['ml',1],l:['ml',1000],L:['ml',1000],pc:['pc',1],pcs:['pc',1]};
+const toBase=(q,u)=>{const b=BASE[u]||[u,1];return[q*b[1],b[0]]};
+const bigU=u=>u==='g'?'kg':u==='ml'?'L':'pc';
+const showQ=(q,u)=>u==='pc'?Math.ceil(q-1e-9)+' pc':u==='g'&&q>=1000?r2(q/1000)+' kg':u==='ml'&&q>=1000?r2(q/1000)+' L':Math.ceil(q)+' '+u;
+function unitCost(ing){const ps=list('purchases').filter(p=>norm(p.ing)===norm(ing)&&num(p.qty)&&num(p.price)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  if(!ps.length)return null;const p=ps[0];const [bq,bu]=toBase(num(p.qty),p.unit);return{cost:num(p.price)/bq,unit:bu,date:p.date}}
+const ingMaster=name=>list('ingredients').find(i=>norm(i.name)===norm(name));
+function calc(o){const st=set(),lines={},unmatched=[];
+  (o.items||[]).forEach(i=>{if(!isFood(i))return;
+    const rs=matchRecipes(i.name);const portions=num(i.qty)||headcount(o)||0;const f=o.childPortion?num(st.childFactor)||1:1;
+    if(!rs.length){unmatched.push(i.name);return}
+    rs.forEach(r=>{const w=(num(r.waste)??num(st.waste)??0)/100;(r.lines||[]).forEach(l=>{const [bq,bu]=toBase(num(l.qty)||0,l.unit||'g');const k=norm(l.ing)+'|'+bu;
+      lines[k]=lines[k]||{ing:l.ing,unit:bu,q:0};lines[k].q+=portions*bq*f*(1+w)})})});
+  const out=Object.values(lines).map(x=>{const m=ingMaster(x.ing);let buy=null;if(m&&num(m.pack)){const [pq]=toBase(num(m.pack),m.packUnit||x.unit);buy={n:Math.ceil(x.q/pq-1e-9),label:m.pack+(m.packUnit||'')}}
+    const uc=unitCost(x.ing);const cost=uc&&uc.unit===x.unit?x.q*uc.cost:null;return{...x,buy,uc,cost}});
+  return{lines:out,unmatched,food:out.reduce((s,l)=>s+(l.cost||0),0),costed:out.every(l=>l.cost!=null)}}
+function costs(o){const st=set(),c=calc(o);const prices={};st.supplies.split('\n').forEach(l=>{const[n,p]=l.split('|');if(n&&num(p)!=null)prices[norm(n)]=num(p)});
+  let pkg=0;deriveRows(o).forEach(r=>{const p=prices[norm(rowNameEn(r))];if(p!=null)pkg+=p*r.req});
+  const bought=list('purchases').filter(p=>p.orderId===o.id).reduce((s,p)=>s+(num(p.price)||0),0);
+  const other=(o.expenses||[]).reduce((s,e)=>s+(num(e.amount)||0),0);const food=bought||c.food;const rev=revenue(o)||0;const tot=food+pkg+other;
+  return{c,pkg,bought,other,food,rev,tot,profit:rev-tot,margin:rev?(rev-tot)/rev*100:null,perPax:headcount(o)?tot/headcount(o):null}}
+const joinAnd=(a,tr)=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+tr('and')+a[a.length-1];
+const sentence=s=>{s=String(s||'').trim().replace(/\s+/g,' ');if(!s)return '';s=s[0].toUpperCase()+s.slice(1);return /[.!?。）)]$/.test(s)||/[一-鿿]$/.test(s)?s:s+'.'};
+const reqList=(o,tr)=>{const r=[];const zh=tr===t&&LANG===0;const lc=x=>zh?x:x.toLowerCase();
+  if(o.service==='packed')r.push(sentence(tr('rq_pack',{x:o.packaging||tr('tbc')})));
+  if(o.childPortion)r.push(sentence(tr('rq_child')));
+  const cl=(o.cutlery||[]).map(c=>lc(tr(c)));
+  if(cl.length)r.push(sentence(tr('rq_cut',{x:joinAnd(cl,tr)})));else if(o.cutleryGeneral)r.push(sentence(tr('rq_cutgen')));
+  if(o.tableCloth)r.push(sentence(tr('rq_cloth')));if(o.setup)r.push(sentence(tr('rq_setup')));
+  if(o.notes)String(o.notes).split(/\n+/).forEach(x=>{if(x.trim())r.push(sentence(x))});return r};
+
+/* ---------- printable documents (English / Malay only) ---------- */
+const TB=()=>'<span class="tbc">'+esc(pt('tbc'))+'</span>';
+const PV=(v,txt)=>v?esc(txt??v):TB();
+function bizBlock(){const s=set();return '<div class="bizw">'+(okImg(s.logo)?'<img class="logo" src="'+esc(s.logo)+'" alt="">':'')+'<div class="biz">'+(s.business?'<b>'+esc(s.business)+'</b>':'')+[s.regNo,String(s.address||'').replace(/\s*\n\s*/g,' '),[s.phone,s.email].filter(Boolean).join(' · ')].filter(Boolean).map(esc).join('<br>')+'</div></div>'}
+function head(o,title,no,dateLbl,dateVal,extra){return '<div class="hd">'+bizBlock()+'<div class="rt"><h1>'+esc(title)+'</h1><div><b>'+esc(pt('no'))+'</b> '+esc(no)+'</div><div><b>'+esc(dateLbl)+'</b> '+esc(dateVal)+'</div>'+(extra||'')+'</div></div>'}
+function partyBlock(o,lbl){const hc=headcount(o);return '<div class="two"><div><div class="lbl">'+esc(lbl)+'</div><b>'+PV(o.customer)+'</b>'+(o.contact?'<br>'+esc(o.contact):'')+'</div><div><div class="lbl">'+esc(pt('event'))+'</div>'+esc(o.event||pt('sv_'+(o.service||'other')))+'<br>'+esc(pt('P_eventDate'))+': '+PV(o.date,fmtD(o.date,PL))+' '+PV(o.time,fmtT(o.time))+'<br>'+esc(pt('venue'))+': '+PV(o.venue)+(hc?'<br>'+esc(pt('qty'))+': '+(o.service==='packed'?totalPacks(o)+' '+pt('packs'):hc+' pax'+(num(o.tables)?' / '+o.tables+' '+pt('tables'):'')):'')+'</div></div>'}
+function linesTable(ls){let tot=0,tbc=false;const rows=ls.map((l,k)=>{if(l.amount==null)tbc=true;else tot+=l.amount;
+  return '<tr><td>'+(k+1)+'</td><td><b>'+esc(l.desc)+'</b>'+(l.sub?'<br><span class="small">'+esc(l.sub)+'</span>':'')+'</td><td class="n">'+(l.qty!=null?esc(l.qty)+' '+esc(l.unit):TB())+'</td><td class="n">'+(l.price!=null?money(l.price):TB())+'</td><td class="n">'+(l.amount!=null?money(l.amount):TB())+'</td></tr>'}).join('');
+  return{html:'<table><thead><tr><th style="width:32px">#</th><th>'+esc(pt('P_desc'))+'</th><th class="n">'+esc(pt('qty'))+'</th><th class="n">'+esc(pt('P_uprice'))+'</th><th class="n">'+esc(pt('P_amount'))+'</th></tr></thead><tbody>'+rows+'</tbody>',tot,tbc}}
+function totalsRows(tot,tbc,dep){return '<tr class="tot"><td colspan="4" class="n">'+esc(pt('P_total'))+'</td><td class="n">'+(tbc?TB():money(tot))+'</td></tr>'+(dep?'<tr><td colspan="4" class="n">'+esc(pt('P_depositPaid'))+'</td><td class="n">-'+money(dep)+'</td></tr><tr class="tot"><td colspan="4" class="n">'+esc(pt('P_balance'))+'</td><td class="n">'+(tbc?TB():money(tot-dep))+'</td></tr>':'')+'</table>'}
+const draftNote=o=>missing(o).length?'<div class="box" style="border-style:dashed">'+esc(pt('P_draft'))+'</div>':'';
+const reqBlock=o=>{const r=reqList(o,pt);return r.length?'<div class="sec"><div class="lbl">'+esc(pt('reqs'))+'</div><ul>'+r.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>':''};
+function termOf(o,type){const s=set();const id=type==='qt'?(o.qtTermId??s.defQt):(o.invTermId??s.defInv);if(id==='none')return null;return s.terms.find(x=>x.id===id&&x.type===type)||null}
+const textSec=(lbl,txt)=>txt?'<div class="sec"><div class="lbl">'+esc(lbl)+'</div><div class="small">'+esc(txt)+'</div></div>':'';
+const sigCell=(lbl,img,name,stamp)=>'<div><div class="sigimg">'+(img?'<img src="'+esc(img)+'" alt="">':'')+(stamp?'<img class="stamp" src="'+esc(stamp)+'" alt="">':'')+'</div><div class="sl">'+esc(lbl)+(name?'<br><b>'+esc(name)+'</b>':'')+'</div></div>';
+function sigOne(o,lbl){const s=set();const img=o.sign!==false&&okImg(s.sig)?s.sig:'';const sp=o.stamp!==false&&okImg(s.stamp)?s.stamp:'';return '<div class="grow"></div><div class="sigs one">'+sigCell(lbl,img,s.sigName,sp)+'</div>'}
+const sigMany=lbls=>'<div class="grow"></div><div class="sigs'+(lbls.length>2?' three':'')+'">'+lbls.map(l=>sigCell(l)).join('')+'</div>';
+function docQuote(o){const s=set(),tb=linesTable(priceLines(o,pt));const dep=num(o.deposit);const d=o.createdAt?ymd(new Date(o.createdAt)):todayStr();const tm=termOf(o,'qt');
+  return '<div class="paper">'+head(o,pt('P_qt'),docNo(o,'QT'),pt('date'),fmtD(d,PL).replace(/ \(.*/,''),'<div><b>'+esc(pt('P_validUntil'))+'</b> '+fmtD(addDays(d,num(s.validDays)||14),PL).replace(/ \(.*/,'')+'</div>')+draftNote(o)+partyBlock(o,pt('P_billTo'))+tb.html+totalsRows(tb.tot,tb.tbc,dep)+
+  reqBlock(o)+textSec(pt('P_terms'),tm&&tm.text)+textSec(pt('P_payment'),s.bank)+sigOne(o,pt('P_authorised'))+'<div class="foot">'+esc(pt('P_computer'))+'</div></div>'}
+function invGroups(o){const g=[...new Set(priceLines(o).map(l=>l.grp))].sort();return g.length?g:['1']}
+function docInvoice(o,grp){const s=set(),gs=invGroups(o);grp=grp||gs[0];const ls=priceLines(o,pt).filter(l=>gs.length<2||l.grp===grp);const tb=linesTable(ls);const dep=grp===gs[0]?num(o.deposit):0;const tm=termOf(o,'inv');
+  const no=docNo(o,'INV')+(gs.length>1?'-'+(gs.indexOf(grp)+1):'');
+  return '<div class="paper">'+head(o,pt('P_inv'),no,pt('date'),fmtD(o.date||todayStr(),PL).replace(/ \(.*/,''),'<div><b>'+esc(pt('P_ref'))+'</b> '+esc(docNo(o,'DO'))+'</div>'+(gs.length>1?'<div>'+esc(pt('P_part'))+' '+(gs.indexOf(grp)+1)+' '+esc(pt('P_of'))+' '+gs.length+'</div>':''))+draftNote(o)+partyBlock(o,pt('P_billTo'))+tb.html+totalsRows(tb.tot,tb.tbc,dep)+
+  textSec(pt('P_remarks'),o.invoiceNotes&&gs.length<2?o.invoiceNotes:'')+textSec(pt('P_terms'),tm&&tm.text)+textSec(pt('P_payment'),s.bank)+sigOne(o,pt('P_authorised'))+'<div class="foot">'+esc(pt('P_thanks'))+' '+esc(pt('P_computer'))+'</div></div>'}
+function docDO(o){const hc=headcount(o);const its=(o.items||[]).filter(i=>i.kind!=='other');
+  return '<div class="paper">'+head(o,pt('P_do'),docNo(o,'DO'),pt('date'),fmtD(o.date||todayStr(),PL).replace(/ \(.*/,''),'<div><b>'+esc(pt('time'))+'</b> '+PV(o.time,fmtT(o.time))+'</div>')+draftNote(o)+partyBlock(o,pt('P_deliverTo'))+
+  '<table><thead><tr><th style="width:32px">#</th><th>'+esc(pt('P_desc'))+'</th><th class="n">'+esc(pt('qty'))+'</th><th style="width:56px;text-align:center">✓</th></tr></thead><tbody>'+its.map((i,k)=>'<tr><td>'+(k+1)+'</td><td><b>'+esc(i.name)+'</b>'+(o.childPortion&&isFood(i)?'<br><span class="small">'+esc(pt('child'))+'</span>':'')+'</td><td class="n">'+(num(i.qty)?esc(i.qty)+' '+esc(i.unit||''):o.service==='round_table'&&isFood(i)?esc(o.tables||'?')+' '+esc(pt('tables')):hc?hc+' pax':TB())+'</td><td style="text-align:center"><span class="tick"></span></td></tr>').join('')+'</tbody></table>'+
+  sigMany([pt('P_deliveredBy'),pt('P_receivedBy')])+'<div class="foot">'+esc(pt('P_computer'))+'</div></div>'}
+function docKitchen(o){const c=calc(o),hc=headcount(o),m=missing(o);const sup=deriveRows(o).filter(r=>['cat_pkg','cat_cut','cat_always'].includes(r.cat));const hasNote=(o.items||[]).some(i=>i.note);const r=reqList(o,pt);
+  return '<div class="paper">'+head(o,pt('P_kitchen'),o.no||'DRAFT',pt('P_eventDate'),fmtD(o.date,PL)||pt('tbc'),'<div><b>'+esc(pt('time'))+'</b> '+PV(o.time,fmtT(o.time))+'</div>')+
+  partyBlock(o,pt('customer'))+(o.childPortion?'<div class="box">'+esc(pt('child')).toUpperCase()+'</div>':'')+
+  '<table><thead><tr><th style="width:32px">#</th><th>'+esc(pt('menu'))+'</th><th class="n">'+esc(pt('qty'))+'</th>'+(hasNote?'<th>'+esc(pt('note'))+'</th>':'')+'</tr></thead><tbody>'+(o.items||[]).map((i,k)=>'<tr><td>'+(k+1)+'</td><td><b>'+esc(i.name)+'</b></td><td class="n">'+(num(i.qty)?esc(i.qty)+' '+esc(i.unit||''):o.service==='round_table'?esc(o.tables||'?')+' '+esc(pt('tables')):hc?hc+' pax':TB())+'</td>'+(hasNote?'<td>'+esc(i.note||'')+'</td>':'')+'</tr>').join('')+'</tbody></table>'+
+  (r.length?'<div class="box"><div class="lbl">'+esc(pt('reqs'))+'</div><ul>'+r.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>':'')+
+  '<div class="lbl" style="margin-top:6px">'+esc(pt('P_ingredients'))+'</div><table class="write"><thead><tr><th>'+esc(pt('ingredient'))+'</th><th class="n" style="width:26%">'+esc(pt('P_estimate'))+'</th><th style="width:30%">'+esc(pt('P_actualPrep'))+'</th></tr></thead><tbody>'+c.lines.map(l=>'<tr><td>'+esc(l.ing)+'</td><td class="n">'+showQ(l.q,l.unit)+'</td><td></td></tr>').join('')+'<tr><td colspan="3" class="small"><b>'+esc(pt('P_extraIng'))+'</b></td></tr>'+'<tr><td></td><td></td><td></td></tr>'.repeat(Math.max(4,8-c.lines.length))+'</tbody></table>'+
+  (sup.length?'<div class="lbl" style="margin-top:6px">'+esc(pt('P_supplies'))+'</div><table class="write"><thead><tr><th>'+esc(pt('item'))+'</th><th class="n" style="width:18%">'+esc(pt('need'))+'</th><th style="width:18%">'+esc(pt('P_inStock'))+'</th><th style="width:18%">'+esc(pt('P_toBuy'))+'</th></tr></thead><tbody>'+sup.map(r=>'<tr><td>'+esc(rowName(r,pt))+'</td><td class="n"><b>'+r.req+'</b> '+esc(r.unit)+'</td><td></td><td></td></tr>').join('')+'</tbody></table>':'')+
+  (m.length?'<div class="box" style="border-style:dashed">'+esc(pt('P_draft'))+'</div>':'')+
+  sigMany([pt('P_chef'),pt('P_readyTime'),pt('P_supervisor')])+'</div>'}
+function docPack(o){const rows=deriveRows(o);const cats=[...new Set(rows.map(r=>r.cat))];
+  return '<div class="paper">'+head(o,pt('P_pack'),o.no||'DRAFT',pt('P_eventDate'),fmtD(o.date,PL)||pt('tbc'),'<div><b>'+esc(pt('time'))+'</b> '+PV(o.time,fmtT(o.time))+'</div>')+partyBlock(o,pt('customer'))+
+  (o.childPortion?'<div class="box">'+esc(pt('child')).toUpperCase()+'</div>':'')+
+  cats.map(cat=>'<div class="lbl">'+esc(pt(cat))+'</div><table><thead><tr><th>'+esc(pt('item'))+'</th><th class="n" style="width:100px">'+esc(pt('need'))+'</th><th class="n" style="width:90px">'+esc(pt('packedPh'))+'</th><th style="width:40px;text-align:center">✓</th></tr></thead><tbody>'+rows.filter(r=>r.cat===cat).map(r=>'<tr><td>'+esc(rowName(r,pt))+'</td><td class="n"><b>'+r.req+'</b> '+esc(r.unit)+'</td><td class="n"></td><td style="text-align:center"><span class="tick"></span></td></tr>').join('')+'</tbody></table>').join('')+
+  sigMany([pt('prepBy'),pt('chkBy'),pt('P_dispatchTime')])+'</div>'}
+function staffText(o){const r=reqList(o,pt);return ['*'+(o.no||'')+' '+(o.customer||pt('tbc'))+'*',(o.event?o.event+'\n':'')+pt('date')+': '+(fmtD(o.date,PL)||pt('tbc'))+' '+(fmtT(o.time)||''),pt('venue')+': '+(o.venue||pt('tbc')),'',
+  ...(o.items||[]).map((i,k)=>(k+1)+'. '+i.name+(num(i.qty)?' x '+i.qty+(i.unit?' '+i.unit:''):'')),'',...r.map(x=>'- '+x)].join('\n').trim()}
+/* calendar reminders: Google Calendar link + .ics (Malaysia UTC+8, no DST) */
+function calStart(o){if(!o.date)return null;const [y,mo,d]=o.date.split('-').map(Number);const [h,mi]=(/^\d{1,2}:\d{2}/.test(o.time||'')?o.time:'09:00').split(':').map(Number);return Date.UTC(y,mo-1,d,h-8,mi)}
+function calTitle(o){return (o.no?o.no+' ':'')+(o.customer||pt('tbc'))}
+function calBody(o){return staffText(o).replace(/\*/g,'')}
+function utcStamp(ms){return new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')}
+function gcalUrl(o){const st=calStart(o);if(st==null)return '';return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(calTitle(o))+'&dates='+utcStamp(st)+'/'+utcStamp(st+36e5)+'&details='+encodeURIComponent(calBody(o))+'&location='+encodeURIComponent(o.venue||'')}
+function loadJs(u){return new Promise((res,rej)=>{if(document.querySelector('script[src="'+u+'"]'))return res();const e=document.createElement('script');e.src=u;e.onload=res;e.onerror=()=>rej(new Error('load '+u));document.head.appendChild(e)})}
+async function exportPdf(name,el){if(!el)return;toast(t('pdfBusy'));
+  try{await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const box=document.createElement('div');box.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;background:#fff';const cl=el.cloneNode(true);cl.style.margin='0';box.appendChild(cl);document.body.appendChild(box);
+    try{await document.fonts?.ready;const cv=await html2canvas(cl,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false});
+      const {jsPDF}=window.jspdf;const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});const pw=210,ph=297,top2=14;const k=cv.width/cl.offsetWidth,mm=cv.width/pw;
+      const t0=cl.getBoundingClientRect().top;const cuts=[...cl.querySelectorAll('tr,.box,.lbl,.sigs,.hd,p,li,table')].map(e=>Math.round((e.getBoundingClientRect().bottom-t0)*k)).sort((a,b)=>a-b);
+      let lastInk=cv.height;{const g=cv.getContext('2d');const d=g.getImageData(0,0,cv.width,cv.height).data;scan:for(let yy=cv.height-1;yy>0;yy--){for(let xx=0;xx<cv.width;xx+=4){const i=(yy*cv.width+xx)*4;if(d[i]<235||d[i+1]<235||d[i+2]<235){lastInk=yy+1;break scan}}}}
+      for(let y=0,n=0;y<lastInk-2;n++){const cap=Math.floor((ph-(n?top2+10:0))*mm);let end=Math.min(y+cap,cv.height);if(end<lastInk){const c2=cuts.filter(c=>c>y+cap*0.5&&c<=y+cap);if(c2.length)end=c2[c2.length-1]}
+        const h=end-y;const c=document.createElement('canvas');c.width=cv.width;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,h);g.drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);
+        if(n)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',0,n?top2:0,pw,h/mm);y=end}
+      await saveFile(name+'.pdf',pdf.output('arraybuffer'),'application/pdf')}finally{box.remove()}}
+  catch(e){toast(t('pdfFail')+(e.message||e))}}
+async function saveFile(name,data,type){const dl=await (window.claude?.use?.('downloads')??null);
+  if(!dl){toast(t('noDownload'));return false}
+  try{await dl.save({filename:name,data:new Blob([data],{type})});toast(t('saved')+' '+name);return true}catch(e){toast(e.code==='declined'?t('declined'):t('saveFail')+(e.message||e.code));return false}}
+function paperCss(){return [...document.styleSheets].flatMap(sh=>{try{return [...sh.cssRules]}catch(e){return []}}).filter(r=>/\.paper/.test(r.cssText)&&!/@media/.test(r.cssText)).map(r=>r.cssText).join('\n')}
+function downloadDoc(name,html){const doc='<!doctype html><html><head><meta charset="utf-8"><title>'+esc(name)+'</title><link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+SC:wght@400;700&family=Archivo:wght@700;800&display=swap" rel="stylesheet"><style>@page{size:A4;margin:0}body{margin:0;background:#888}'+paperCss()+'@media print{body{background:#fff}.paper{margin:0}}</style></head><body>'+html+'<script>window.onload=()=>setTimeout(()=>print(),500)<\/script></body></html>';
+  saveFile(name+'.html',doc,'text/html')}
+
+/* ---------- views ---------- */
+function render(){document.documentElement.lang=['zh','en','ms'][LANG];
+  $('#appT').textContent=(set().business||'Tasty Catering')+' · '+t('appTitle');document.title=$('#appT').textContent;
+  document.querySelectorAll('#langsw button').forEach(b=>b.classList.toggle('on',+b.dataset.l===LANG));
+  document.querySelectorAll('#tabs button').forEach(b=>{b.textContent=t('tab_'+b.dataset.v);b.classList.toggle('on',b.dataset.v===V.v||(V.v.startsWith('order')&&b.dataset.v==='home')||(V.v==='recipe'&&b.dataset.v==='recipes'))});
+  $('#mode').textContent=mode==='db'?t('modeDb'):t('modeLocal');
+  ({home:vHome,import:vImport,order:vOrder,orderedit:vOrderEdit,recipes:vRecipes,recipe:vRecipe,buy:vBuy,settings:vSettings}[V.v]||vHome)($('#main'))}
+const dateBlock=s=>{const d=parseD(s);return '<div class="dblock">'+(d?'<div class="d">'+d.getDate()+'</div><div class="m">'+(LANG===0?(d.getMonth()+1)+'月':['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()])+'</div><div class="m">'+(LANG===0?'周':'')+WD[LANG][d.getDay()]+'</div>':'<div class="d">?</div><div class="m">'+esc(t('tbc'))+'</div>')+'</div>'};
+const qtyText=o=>o.service==='packed'?totalPacks(o)+' '+t('packs'):(headcount(o)||'?')+' '+t('pax');
+
+function vHome(m){const os=list('orders').filter(o=>o.status!=='Cancelled');const td=todayStr(),tmr=addDays(td,1),wk=addDays(td,6);
+  const up=os.filter(o=>o.status!=='Completed'&&(!o.date||o.date>=td)).sort((a,b)=>((a.date||'9')+(a.time||'')).localeCompare((b.date||'9')+(b.time||'')));
+  const mon=td.slice(0,7);let rev=0,cost=0;os.filter(o=>(o.date||'').startsWith(mon)).forEach(o=>{const c=costs(o);rev+=c.rev;cost+=c.tot});
+  const grp=o=>!o.date?t('noDate'):o.date===td?t('today'):o.date===tmr?t('tomorrow'):o.date<=wk?t('thisWeek'):t('later');let last='';
+  const past=os.filter(o=>!up.includes(o)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  m.innerHTML='<div class="row"><h2>'+esc(t('upcoming'))+'</h2><span class="sp"></span><button class="btn pri" id="bImp">'+esc(t('fromShot'))+'</button><button class="btn" id="bNew">'+esc(t('manual'))+'</button></div>'+
+  '<div class="stats"><div class="stat"><b class="num">'+up.length+'</b><span>'+esc(t('openOrders'))+'</span></div><div class="stat"><b class="num">'+up.filter(o=>missing(o).length).length+'</b><span>'+esc(t('hasPending'))+'</span></div><div class="stat"><b class="num">'+rm(rev)+'</b><span>'+esc(t('monthRev'))+'</span></div><div class="stat"><b class="num">'+rm(rev-cost)+'</b><span>'+esc(t('monthProfit'))+'</span></div></div>'+
+  (up.length?'<div class="board">'+up.map(o=>{const g=grp(o);const h=g!==last?'<div class="grp">'+esc(g)+'</div>':'';last=g;const rows=deriveRows(o);const ok=rows.filter(r=>r.ok).length;const mi=missing(o).length;
+    return h+'<button class="docket" data-id="'+esc(o.id)+'">'+dateBlock(o.date)+'<div><div class="row" style="gap:6px"><span class="cust">'+esc(o.customer||t('tbc'))+'</span><span class="chip">'+esc(t('s_'+o.status))+'</span>'+(mi?'<span class="chip pend">'+mi+' '+esc(t('pendingN'))+'</span>':'')+'</div><div class="meta"><span class="num">'+esc(fmtT(o.time)||'?')+'</span> · '+esc(o.event||t('sv_'+(o.service||'other')))+(o.venue?' · '+esc(o.venue):'')+'</div><div class="meta">'+esc(qtyText(o))+' · '+(o.items||[]).length+' '+esc(t('dishes'))+' · '+esc(o.no)+'</div></div></button>'}).join('')+'</div>':
+  '<div class="empty">'+esc(t('emptyOrders'))+'</div>')+
+  (past.length?'<h3>'+esc(t('history'))+'</h3><div class="scroll"><table class="stack"><thead><tr><th>'+esc(t('no'))+'</th><th>'+esc(t('date'))+'</th><th>'+esc(t('customer'))+'</th><th>'+esc(t('status'))+'</th><th class="n">'+esc(t('revenue'))+'</th><th class="n">'+esc(t('profit'))+'</th></tr></thead><tbody>'+past.map(o=>{const c=costs(o);return '<tr data-id="'+esc(o.id)+'" style="cursor:pointer"><td data-l="'+esc(t('no'))+'">'+esc(o.no)+'</td><td data-l="'+esc(t('date'))+'">'+esc(fmtD(o.date))+'</td><td data-l="'+esc(t('customer'))+'">'+esc(o.customer)+'</td><td data-l="'+esc(t('status'))+'">'+esc(t('s_'+o.status))+'</td><td class="n" data-l="'+esc(t('revenue'))+'">'+rm(c.rev)+'</td><td class="n" data-l="'+esc(t('profit'))+'">'+rm(c.profit)+'</td></tr>'}).join('')+'</tbody></table></div>':'');
+  m.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>go({v:'order',id:b.dataset.id,sub:'over'}));
+  $('#bImp').onclick=()=>go({v:'import'});$('#bNew').onclick=()=>go({v:'orderedit',draft:blankOrder(),isNew:true})}
+
+/* order form (AI review, new, edit) */
+function orderForm(o){const mk=new Set(missing(o).map(x=>x[0]));
+  const f=(k,l,type,extra)=>'<label class="f'+(mk.has(k)?' miss':'')+'">'+esc(l)+(mk.has(k)?' · '+esc(t('tbc')):'')+'<input data-f="'+k+'" type="'+(type||'text')+'" value="'+esc(o[k])+'" '+(extra||'')+'></label>';
+  const sel=(k,l,opts,pre)=>'<label class="f'+(mk.has(k)?' miss':'')+'">'+esc(l)+'<select data-f="'+k+'">'+opts.map(v=>'<option value="'+v+'"'+(o[k]===v?' selected':'')+'>'+esc(v?t(pre+v):t('tbc'))+'</option>').join('')+'</select></label>';
+  const gs=[...new Set((o.items||[]).map(i=>String(i.inv||'1')))];
+  return '<div class="fgrid">'+f('customer',t('customer'))+f('contact',t('contact'))+f('event',t('event'))+f('venue',t('venue'))+f('date',t('date'),'date')+f('time',t('time'),'time')+sel('service',t('service'),['',...SERVICES],'sv_')+sel('status',t('status'),STATUSES,'s_')+'</div>'+
+  '<h3>'+esc(t('menu'))+'</h3><div class="items"><div class="it ih"><span>'+esc(t('itemName'))+'</span><span>'+esc(t('zhName'))+'</span><span>'+esc(t('kind'))+'</span><span>'+esc(t('qty'))+'</span><span>'+esc(t('unit'))+'</span><span>'+esc(t('unitPrice'))+'</span><span>'+esc(t('invNo'))+'</span><span></span></div><div id="itemsBody">'+
+  (o.items||[]).map((i,k)=>'<div class="it" data-k="'+k+'"><input data-i="name" value="'+esc(i.name)+'" aria-label="'+esc(t('itemName'))+'"><input data-i="nameZh" value="'+esc(i.nameZh)+'" placeholder="'+esc(t('zhName'))+'"><select data-i="kind">'+['food','drink','other'].map(v=>'<option value="'+v+'"'+((i.kind||'food')===v?' selected':'')+'>'+esc(t(v))+'</option>').join('')+'</select><input data-i="qty" type="number" inputmode="decimal" value="'+esc(i.qty)+'" placeholder="'+esc(t('qty'))+'"'+(mk.has('item'+k)?' class="miss"':'')+'><input data-i="unit" value="'+esc(i.unit)+'" placeholder="'+esc(t('unit'))+'"><input data-i="unitPrice" type="number" step="0.01" value="'+esc(i.unitPrice)+'" placeholder="RM"'+(mk.has('iprice'+k)?' class="miss"':'')+'><input data-i="inv" type="number" min="1" value="'+esc(i.inv||'1')+'" title="'+esc(t('invNo'))+'" placeholder="'+esc(t('invNo'))+'"><button class="btn sm warn" data-act="rmItem" aria-label="'+esc(t('del'))+'">×</button></div>').join('')+'</div></div>'+
+  '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="addItem">'+esc(t('addItem'))+'</button>'+(gs.length>1?'<span class="mute">'+esc(t('invNo'))+': '+gs.length+'</span>':'')+'</div>'+
+  '<h3>'+esc(t('price'))+'</h3><div class="fgrid">'+f('pax',t('paxTotal'),'number','inputmode="numeric"')+f('tables',t('tablesN'),'number')+f('paxPerTable',t('perTable'),'number')+f('pricePerPax',t('ppp'),'number','step="0.01"')+f('total',t('total'),'number','step="0.01"')+f('deposit',t('deposit'),'number','step="0.01"')+f('deliveryFee',t('delivery'),'number','step="0.01"')+'</div>'+
+  '<div class="row"><h3>'+esc(t('reqs'))+'</h3><button class="btn sm" data-act="polish">'+esc(t('polish'))+'</button><span class="mute polishMsg"></span></div><div class="fgrid">'+f('packaging',t('packaging'))+
+  '<div><span class="mute">'+esc(t('cutlery'))+'</span><div class="row" style="gap:12px;margin-top:4px">'+CUTS.map(c=>'<label class="cb"><input type="checkbox" data-cut="'+c+'"'+((o.cutlery||[]).includes(c)?' checked':'')+'>'+esc(t(c))+'</label>').join('')+'<label class="cb"><input type="checkbox" data-f="cutleryGeneral"'+(o.cutleryGeneral?' checked':'')+'>'+esc(t('cutGen'))+'</label></div></div>'+
+  '<div class="row" style="gap:14px;align-self:end"><label class="cb"><input type="checkbox" data-f="tableCloth"'+(o.tableCloth?' checked':'')+'>'+esc(t('tableCloth'))+'</label><label class="cb"><input type="checkbox" data-f="childPortion"'+(o.childPortion?' checked':'')+'>'+esc(t('child'))+'</label><label class="cb"><input type="checkbox" data-f="setup"'+(o.setup?' checked':'')+'>'+esc(t('setupNeed'))+'</label></div></div>'+
+  '<div style="margin-top:10px"><span class="mute">'+esc(t('extrasL'))+'</span><div class="row" style="gap:14px;margin-top:4px">'+set().extrasRows.filter(x=>x.name).map(x=>'<label class="cb"><input type="checkbox" data-ex="'+esc(x.name)+'"'+(exOn(o,x)?' checked':'')+'>'+esc(x.name)+'</label>').join('')+'</div></div>'+
+  '<div class="fgrid" style="margin-top:10px"><label class="f">'+esc(t('invNotes'))+'<textarea data-f="invoiceNotes">'+esc(o.invoiceNotes)+'</textarea></label><label class="f">'+esc(t('notes'))+'<textarea data-f="notes">'+esc(o.notes)+'</textarea></label></div>'+
+  (o.flags&&o.flags.length?'<div class="pendbox" style="margin-top:10px">'+esc(t('aiFlags'))+': '+o.flags.map(esc).join('；')+'</div>':'')+
+  (o.rawText?'<details style="margin-top:10px"><summary>'+esc(t('rawText'))+'</summary><pre style="white-space:pre-wrap">'+esc(o.rawText)+'</pre></details>':'')}
+function readForm(root,o){root.querySelectorAll('[data-f]').forEach(el=>{o[el.dataset.f]=el.type==='checkbox'?el.checked:el.value.trim()});
+  o.cutlery=[...root.querySelectorAll('[data-cut]')].filter(c=>c.checked).map(c=>c.dataset.cut);
+  const exs=root.querySelectorAll('[data-ex]');if(exs.length){o.extras={};exs.forEach(c=>o.extras[c.dataset.ex]=c.checked)}
+  const old=o.items||[];o.items=[...root.querySelectorAll('#itemsBody .it')].map(r=>{const it={...(old[+r.dataset.k]||{})};r.querySelectorAll('[data-i]').forEach(el=>it[el.dataset.i]=el.value.trim());return it}).filter(i=>i.name);return o}
+const missText=o=>{const mk=missing(o);return mk.length?esc(t('toConfirm'))+mk.map(x=>esc(x[1])).join('、'):esc(t('complete'))};
+function wireForm(root,o,rerender){root.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;readForm(root,o);
+  if(a.dataset.act==='polish'){polish(o,root.querySelector('.polishMsg')).then(ok=>{if(ok)rerender()});return}
+  if(a.dataset.act==='addItem')o.items.push({name:'…',kind:'food',inv:'1'});if(a.dataset.act==='rmItem')o.items.splice(+a.closest('.it').dataset.k,1);rerender()});
+  root.addEventListener('change',()=>{readForm(root,o);const box=root.parentElement.querySelector('.missline');if(box){box.innerHTML=missText(o);box.className=(missing(o).length?'pendbox':'okbox')+' missline'}})}
+async function polish(o,msg){const sample=await (window.claude?.use?.('sample')??null);if(!sample){if(msg)msg.textContent=t('noAI');return false}
+  if(msg)msg.textContent=t('polishing');
+  try{const r=await sample.json('Rewrite these catering order notes for a Malaysian catering business. They are printed on documents that staff and the customer read, so write short, clear, polite, professional English sentences with correct capitalisation and punctuation. Keep every fact; do not add anything new. Remove internal remarks or anything that could sound rude to a customer (for example comments about late payment) from "notes" and "invoice_notes". Do not repeat things already covered by the other fields (children portion = '+(!!o.childPortion)+', cutlery = '+JSON.stringify(o.cutlery||[])+', table cloth = '+(!!o.tableCloth)+'). Reply JSON only: {"packaging":string,"notes":string,"invoice_notes":string}\n'+JSON.stringify({packaging:o.packaging||'',notes:o.notes||'',invoice_notes:o.invoiceNotes||''}),{modelTier:'default'});
+    o.packaging=String(r.packaging??o.packaging??'');o.notes=String(r.notes??o.notes??'');o.invoiceNotes=String(r.invoice_notes??o.invoiceNotes??'');if(msg)msg.textContent='';return true}
+  catch(e){if(msg)msg.textContent=t('aiFail')+(e.message||e.code);return false}}
+function saveOrder(o){if(!o.no)o.no=nextNo();if(!o.createdAt)o.createdAt=Date.now();put('orders',o,true);toast(t('saved')+' '+o.no)}
+
+function vOrderEdit(m){const o=V.draft;
+  m.innerHTML='<div class="row"><h2>'+esc(V.isNew?t('newOrder'):t('editOrder')+' '+o.no)+'</h2><span class="sp"></span><button class="btn" id="bCancel">'+esc(t('cancel'))+'</button><button class="btn pri" id="bSave">'+esc(t('save'))+'</button></div><div class="'+(missing(o).length?'pendbox':'okbox')+' missline" style="margin-bottom:12px">'+missText(o)+'</div><div id="form" data-keep>'+orderForm(o)+'</div><div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn pri" id="bSave2">'+esc(t('save'))+'</button></div>';
+  const fm=$('#form');wireForm(fm,o,render);
+  $('#bCancel').onclick=()=>go(V.isNew?{v:'home'}:{v:'order',id:o.id,sub:'over'});
+  $('#bSave').onclick=$('#bSave2').onclick=()=>{readForm(fm,o);saveOrder(o);go({v:'order',id:o.id,sub:'over'})}}
+
+function vOrder(m){const o=S.orders[V.id];if(!o){m.innerHTML='<p>'+esc(t('notFound'))+'</p>';return}
+  const sub=V.sub||'over';const subs=['over','check','docs','calc','cost'];const mi=missing(o);
+  m.innerHTML='<div class="row"><button class="btn sm" id="bBack">'+esc(t('back'))+'</button><span class="sp"></span><select id="stSel" style="width:auto" aria-label="'+esc(t('status'))+'">'+STATUSES.map(k=>'<option value="'+k+'"'+(o.status===k?' selected':'')+'>'+esc(t('s_'+k))+'</option>').join('')+'</select><button class="btn sm" id="bEdit">'+esc(t('edit'))+'</button></div>'+
+  '<div class="ohead" style="margin-top:12px">'+dateBlock(o.date)+'<div><h2 style="margin:0">'+esc(o.customer||t('tbc'))+'</h2><div class="mute"><span class="num">'+esc(o.no)+'</span> · '+esc(fmtT(o.time)||'?')+' · '+esc(qtyText(o))+(mi.length?' · <span class="chip pend">'+mi.length+' '+esc(t('pendingN'))+'</span>':'')+'</div></div></div>'+
+  '<div class="subtabs">'+subs.map(k=>'<button data-s="'+k+'" class="'+(sub===k?'on':'')+'">'+esc(t('sub_'+k))+'</button>').join('')+'</div><div id="sub"></div>';
+  $('#bBack').onclick=()=>go({v:'home'});$('#stSel').onchange=e=>{o.status=e.target.value;put('orders',o)};
+  $('#bEdit').onclick=()=>go({v:'orderedit',draft:clean(o)});
+  m.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{V.sub=b.dataset.s;render()});
+  const s=$('#sub');({over:subOver,check:subCheck,docs:subDocs,calc:subCalc,cost:subCost})[sub](s,o)}
+
+function subOver(s,o){const mi=missing(o),req=reqList(o,t),hc=headcount(o),rev=revenue(o);
+  s.innerHTML=(mi.length?'<div class="pendbox">'+esc(t('toConfirm'))+mi.map(x=>esc(x[1])).join('、')+' <button class="btn sm" id="bFix">'+esc(t('edit'))+'</button></div>':'<div class="okbox">'+esc(t('complete'))+'</div>')+
+  '<div class="panel" style="margin-top:12px"><div class="info">'+[['event',o.event],['venue',o.venue],['date',fmtD(o.date)+' '+fmtT(o.time)],['service',o.service?t('sv_'+o.service):''],['qty',o.service==='packed'?totalPacks(o)+' '+t('packs'):hc?hc+' '+t('pax')+(num(o.tables)?' / '+o.tables+' '+t('tables'):''):''],['contact',o.contact],['price',rev?rm(rev)+(priceLines(o).some(l=>l.amount==null)?' + '+t('tbc'):''):'']].map(([k,v])=>'<div><b>'+esc(t(k))+'</b>'+(v&&v.trim()?esc(v):k==='event'||k==='contact'?'—':'<span class="pd">'+esc(t('tbc'))+'</span>')+'</div>').join('')+'</div></div>'+
+  '<h3>'+esc(t('menu'))+'</h3><div class="scroll"><table><tbody>'+(o.items||[]).map((i,k)=>'<tr><td class="mute" style="width:28px">'+(k+1)+'</td><td><b>'+esc(i.name)+'</b>'+(i.nameZh&&LANG===0?'<br><span class="mute">'+esc(i.nameZh)+'</span>':'')+'</td><td class="n">'+(num(i.qty)?esc(i.qty)+' '+esc(i.unit||''):o.service==='round_table'?esc(o.tables||'?')+' '+esc(t('tables')):'<span class="pd">'+esc(t('tbc'))+'</span>')+'</td></tr>').join('')+'</tbody></table></div>'+
+  (req.length?'<h3>'+esc(t('reqs'))+'</h3><ul>'+req.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'')+(o.invoiceNotes?'<p><b>'+esc(t('invNotes'))+':</b> '+esc(o.invoiceNotes)+'</p>':'')+
+  (o.rawText?'<details><summary>'+esc(t('rawText'))+'</summary><pre style="white-space:pre-wrap">'+esc(o.rawText)+'</pre></details>':'')+
+  '<div class="panel" style="margin-top:14px"><b>'+esc(t('notifyTitle'))+'</b><p class="mute" style="margin:4px 0 10px">'+esc(t('notifyHint'))+'</p><div class="row"><a class="btn" id="aWa" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(staffText(o))+'" style="text-decoration:none;display:inline-flex;align-items:center">'+esc(t('waShare'))+'</a><button class="btn" id="bWa">'+esc(t('copyWa'))+'</button>'+(o.date?'<a class="btn" id="aCal" target="_blank" rel="noopener" href="'+esc(gcalUrl(o))+'" style="text-decoration:none;display:inline-flex;align-items:center">'+esc(t('gcal'))+'</a>':'')+'</div><textarea id="waTxt" hidden style="min-height:160px;margin-top:10px"></textarea></div>'+
+  '<div class="row" style="margin-top:14px"><button class="btn sm warn" id="bDel">'+esc(t('delete'))+'</button></div>';
+  if($('#bFix'))$('#bFix').onclick=()=>go({v:'orderedit',draft:clean(o)});
+  $('#bWa').onclick=async()=>{const txt=staffText(o);try{await navigator.clipboard.writeText(txt);toast(t('copied'))}catch(e){const a=$('#waTxt');a.hidden=false;a.value=txt;a.select()}};
+  $('#bDel').onclick=()=>confirmBox(t('confirmDelOrder',{x:o.no}),()=>{del('orders',o.id);go({v:'home'})})}
+
+function subDocs(s,o){const st=set();V.pl=V.pl||(num(st.printLang)===2?2:1);PL=V.pl;const gs=invGroups(o);
+  const docs=[['qt','doc_qt'],['do','doc_do'],...gs.map((g,k)=>['inv:'+g,'doc_inv',gs.length>1?' '+(k+1):'']),['kitchen','doc_kitchen'],['pack','doc_pack']];
+  const cur=V.doc&&docs.some(d=>d[0]===V.doc)?V.doc:'qt';const mi=missing(o);const isQt=cur==='qt',isInv=cur.startsWith('inv');
+  const html=isQt?docQuote(o):cur==='do'?docDO(o):cur==='kitchen'?docKitchen(o):cur==='pack'?docPack(o):docInvoice(o,cur.slice(4));
+  const fname=isQt?docNo(o,'QT'):cur==='do'?docNo(o,'DO'):cur==='kitchen'?(o.no+'-Kitchen'):cur==='pack'?(o.no+'-Packing'):docNo(o,'INV')+(gs.length>1?'-'+(gs.indexOf(cur.slice(4))+1):'');
+  const ty=isQt?'qt':'inv';const curT=isQt?(o.qtTermId??st.defQt):(o.invTermId??st.defInv);
+  const opts=(isQt||isInv)?'<div class="row" style="margin-bottom:12px;align-items:end"><label class="f" style="width:280px">'+esc(t('termsFor'))+'<select id="tSel"><option value="none">'+esc(t('noTerms'))+'</option>'+st.terms.filter(x=>x.type===ty).map(x=>'<option value="'+esc(x.id)+'"'+(x.id===curT?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label>'+
+    '<label class="cb" style="min-height:42px"><input type="checkbox" id="sgn"'+(o.sign!==false&&okImg(st.sig)?' checked':'')+(okImg(st.sig)?'':' disabled')+'>'+esc(t('signDoc'))+'</label>'+(okImg(st.stamp)?'<label class="cb" style="min-height:42px"><input type="checkbox" id="stp"'+(o.stamp!==false?' checked':'')+'>'+esc(t('stampDoc'))+'</label>':'')+(okImg(st.sig)?'':'<span class="mute">'+esc(t('noSig'))+'</span>')+'</div>':'';
+  const split=isInv||isQt?'<details class="panel" id="splitBox" style="margin-bottom:12px"'+(V.splitOpen?' open':'')+'><summary><b>'+esc(t('splitInv'))+'</b>'+(gs.length>1?' · '+gs.length:'')+'</summary><p class="mute">'+esc(t('splitHint'))+'</p>'+(o.items||[]).map((i,k)=>'<div class="row" style="justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)"><span>'+esc(i.name)+'</span><div class="row" style="gap:4px">'+[1,2,3].map(n=>'<button type="button" class="btn sm'+(String(i.inv||'1')===String(n)?' on':'')+'" data-inv="'+k+'" data-n="'+n+'">'+esc(t('invNo'))+' '+n+'</button>').join('')+'</div></div>').join('')+'</details>':'';
+  s.innerHTML='<div class="row">'+docs.map(d=>'<button class="btn sm'+(d[0]===cur?' on':'')+'" data-doc="'+esc(d[0])+'">'+esc(t(d[1]))+esc(d[2]||'')+'</button>').join('')+'</div>'+
+  '<div class="row" style="margin:12px 0"><span class="mute">'+esc(t('printLang'))+'</span><button class="btn sm'+(PL===1?' on':'')+'" data-pl="1">English</button><button class="btn sm'+(PL===2?' on':'')+'" data-pl="2">Bahasa Melayu</button><span class="sp"></span><button class="btn" id="bPdf">'+esc(t('pdf'))+'</button><button class="btn pri" id="bDl">'+esc(t('download'))+'</button></div>'+
+  opts+split+(mi.length?'<div class="pendbox" style="margin-bottom:10px">'+esc(t('pendWarn'))+mi.map(x=>esc(x[1])).join('、')+'</div>':'')+
+  '<p class="mute">'+esc(t('docsHint'))+'</p><div class="paperwrap">'+html+'</div>';
+  s.querySelectorAll('[data-doc]').forEach(b=>b.onclick=()=>{V.doc=b.dataset.doc;render()});
+  s.querySelectorAll('[data-pl]').forEach(b=>b.onclick=()=>{V.pl=+b.dataset.pl;render()});
+  if($('#tSel'))$('#tSel').onchange=e=>{o[isQt?'qtTermId':'invTermId']=e.target.value;put('orders',o)};
+  if($('#sgn'))$('#sgn').onchange=e=>{o.sign=e.target.checked;put('orders',o)};
+  if($('#stp'))$('#stp').onchange=e=>{o.stamp=e.target.checked;put('orders',o)};
+  if($('#splitBox'))$('#splitBox').ontoggle=e=>{V.splitOpen=e.target.open};
+  s.querySelectorAll('[data-inv]').forEach(el=>el.onclick=()=>{o.items[+el.dataset.inv].inv=el.dataset.n;V.splitOpen=true;const n=invGroups(o).length;if(isInv)V.doc='inv:'+invGroups(o)[0];put('orders',o);toast(t('invNo')+' × '+n)});
+  $('#bDl').onclick=()=>downloadDoc(fname,html);
+  $('#bPdf').onclick=()=>exportPdf(fname,s.querySelector('.paperwrap .paper'))}
+
+function subCheck(s,o){const rows=deriveRows(o);const ck=o.check=o.check||{rows:{},extra:[]};ck.extra=ck.extra||[];const st=set();
+  V.su=V.su&&V.su.id===o.id?V.su:{id:o.id,rows:clean(o.setupRows||[])};
+  s.innerHTML='<p class="mute">'+esc(t('supHint'))+'</p><div class="scroll"><table><tbody>'+rows.map((r,i)=>(i===0||rows[i-1].cat!==r.cat?'<tr><td colspan="3" class="ckcat" style="padding-top:12px"><b>'+esc(t(r.cat))+'</b></td></tr>':'')+'<tr><td>'+esc(rowName(r,t))+'</td><td class="n"><b class="num">'+r.req+'</b> <span class="mute">'+esc(r.unit)+'</span></td><td style="width:40px">'+(r.cat==='cat_other'?'<button class="btn sm warn" data-xrm="'+esc(r.key)+'">×</button>':'')+'</td></tr>').join('')+'</tbody></table></div>'+
+  '<div class="row" style="margin:8px 0"><button class="btn sm" id="bAdd">'+esc(t('addCheck'))+'</button></div><div id="addBox"></div>'+
+  '<h3>'+esc(t('setupTitle'))+'</h3>'+(!o.setup?'<p class="mute">'+esc(t('setupOff'))+'</p>':
+   '<p class="mute">'+esc(t('setupHint'))+'</p><div id="suRows">'+V.su.rows.map((r,k)=>'<div class="surow" data-k="'+k+'"><input data-s="name" value="'+esc(r.name)+'" list="catList" aria-label="'+esc(t('item'))+'"><input data-s="qty" type="number" value="'+esc(r.qty)+'" aria-label="'+esc(t('qty'))+'"><input data-s="note" value="'+esc(r.note)+'" placeholder="'+esc(t('note'))+'"><button class="btn sm warn" data-surm="'+k+'">×</button></div>').join('')+'</div>'+
+   '<datalist id="catList">'+String(st.catalog||'').split('\n').filter(Boolean).map(x=>'<option value="'+esc(x.trim())+'">').join('')+'</datalist>'+
+   '<div class="row" style="margin-top:8px"><button class="btn sm" id="suAdd">'+esc(t('addRow'))+'</button><button class="btn sm" id="suAuto">'+esc(t('autoCalc'))+'</button><button class="btn sm" id="suAI">'+esc(t('aiSuggest'))+'</button><span class="sp"></span><button class="btn pri sm" id="suSave">'+esc(t('saveSetup'))+'</button></div><p class="mute" id="suMsg"></p>');
+  const upd=()=>put('orders',o);
+  s.querySelectorAll('[data-xrm]').forEach(b=>b.onclick=()=>{ck.extra=ck.extra.filter(x=>x.key!==b.dataset.xrm);upd()});
+  $('#bAdd').onclick=()=>{$('#addBox').innerHTML='<div class="panel" style="margin-bottom:10px"><div class="fgrid"><label class="f">'+esc(t('item'))+'<input id="xn"></label><label class="f">'+esc(t('need'))+'<input id="xq" type="number"></label><label class="f">'+esc(t('unit'))+'<input id="xu"></label></div><button class="btn pri sm" id="xOk" style="margin-top:8px">'+esc(t('add'))+'</button></div>';
+    $('#xOk').onclick=()=>{const n=$('#xn').value.trim();if(!n)return;ck.extra=ck.extra||[];ck.extra.push({key:'x'+uid(),name:n,req:$('#xq').value,unit:$('#xu').value});upd()}};
+  if(!o.setup)return;
+  const readSu=()=>{V.su.rows=[...s.querySelectorAll('.surow')].map(r=>{const x={};r.querySelectorAll('[data-s]').forEach(e=>x[e.dataset.s]=e.value.trim());return x})};
+  $('#suAdd').onclick=()=>{readSu();V.su.rows.push({name:'',qty:'1',note:''});render()};
+  s.querySelectorAll('[data-surm]').forEach(b=>b.onclick=()=>{readSu();V.su.rows.splice(+b.dataset.surm,1);render()});
+  $('#suAuto').onclick=()=>{V.su.rows=autoSetup(o);render()};
+  $('#suSave').onclick=()=>{readSu();o.setupRows=V.su.rows.filter(r=>r.name&&num(r.qty));V.su=null;upd();toast(t('saved'))};
+  $('#suAI').onclick=async()=>{readSu();const sample=await (window.claude?.use?.('sample')??null);if(!sample){$('#suMsg').textContent=t('noAI');return}
+    $('#suMsg').textContent=t('aiBusy');
+    try{const res=await sample.json('You plan buffet setup equipment for a Malaysian catering business. Decide what to bring and how many of each.\nService: '+(o.service||'buffet')+'. Pax: '+(headcount(o)||'unknown')+'. Tables requested: '+(o.tables||'-')+'.\nMenu: '+JSON.stringify((o.items||[]).map(i=>({name:i.name,type:i.kind})))+'\nCustomer notes: '+(o.notes||'-')+'\nUse names from this equipment list where possible: '+JSON.stringify(String(st.catalog||'').split('\n').filter(Boolean))+'\nGuides: one tray per dish (deep tray for rice, noodles, curry, soup; shallow tray for dry dishes; round Apollo tray for fruit; cake basket for kuih/pastry), a stand and a serving spoon/tongs per hot tray, about 5 trays per long table, a table cloth per table. Hot drinks about '+st.hotMl+'ml per pax in '+st.hotJugL+'L jugs; cold drinks about '+st.coldMl+'ml per pax in '+st.coldJugL+'L glass jugs; count jugs needed on the table at once assuming staff refill once.\nReply JSON only: {"rows":[{"name":string,"qty":integer,"note":"short reason in English"}]}',{modelTier:'default'});
+      V.su.rows=(res.rows||[]).filter(r=>r&&r.name).map(r=>({name:String(r.name),qty:String(num(r.qty)||1),note:String(r.note||'')}));$('#suMsg').textContent='';render()}
+    catch(e){$('#suMsg').textContent=t('aiFail')+(e.message||e.code)}}}
+
+function subCalc(s,o){const c=calc(o),st=set();
+  s.innerHTML='<p class="mute">'+esc(t('formula'))+(o.childPortion?' × '+esc(t('childF2'))+' '+esc(st.childFactor):'')+'</p>'+
+  (c.unmatched.length?'<div class="pendbox">'+esc(t('noRecipe'))+c.unmatched.map(n=>esc(n)+' <button class="btn sm" data-new="'+esc(n)+'">'+esc(t('newRecipe'))+'</button>').join(' ')+'</div>':'')+
+  (c.lines.length?'<div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>'+esc(t('ingredient'))+'</th><th class="n">'+esc(t('needQty'))+'</th><th class="n">'+esc(t('buySugg'))+'</th><th class="n">'+esc(t('price'))+'</th><th class="n">'+esc(t('estCost'))+'</th><th class="n">'+esc(t('actual'))+'</th></tr></thead><tbody>'+c.lines.map(l=>'<tr><td data-l="'+esc(t('ingredient'))+'"><b>'+esc(l.ing)+'</b></td><td class="n" data-l="'+esc(t('needQty'))+'">'+showQ(l.q,l.unit)+'</td><td class="n" data-l="'+esc(t('buySugg'))+'">'+(l.buy?l.buy.n+' × '+esc(l.buy.label):'—')+'</td><td class="n" data-l="'+esc(t('price'))+'">'+(l.uc?rm(l.uc.cost*(l.unit==='pc'?1:1000))+'/'+bigU(l.unit):'<span class="chip pend">'+esc(t('noPrice'))+'</span>')+'</td><td class="n" data-l="'+esc(t('estCost'))+'">'+rm(l.cost)+'</td><td class="n" data-l="'+esc(t('actual'))+'"><input data-ai="'+esc(l.ing)+'" value="'+esc((o.actual||{})[l.ing])+'" placeholder="'+bigU(l.unit)+'" style="max-width:100px"></td></tr>').join('')+'</tbody><tfoot><tr><td colspan="4"><b>'+esc(t('foodEst'))+'</b></td><td class="n"><b>'+rm(c.food)+'</b></td><td></td></tr></tfoot></table></div><p class="mute">'+esc(t('actualHint'))+'</p>':'');
+  s.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>go({v:'recipe',draft:{id:uid(),name:b.dataset.new,aliases:'',waste:st.waste,lines:[{ing:'',qty:'',unit:'g'}],status:'draft'}}));
+  s.querySelectorAll('[data-ai]').forEach(i=>i.onchange=()=>{o.actual=o.actual||{};o.actual[i.dataset.ai]=i.value.trim();put('orders',o,true)})}
+
+function subCost(s,o){const c=costs(o);o.expenses=o.expenses||[];const nop=c.c.lines.filter(l=>l.cost==null).length+c.c.unmatched.length;
+  s.innerHTML='<div class="stats"><div class="stat"><b class="num">'+rm(c.rev)+'</b><span>'+esc(t('revenue'))+'</span></div><div class="stat"><b class="num">'+rm(c.tot)+'</b><span>'+esc(t('totalCost'))+'</span></div><div class="stat"><b class="num" style="color:'+(c.profit<0?'var(--chili)':'var(--leaf)')+'">'+rm(c.profit)+'</b><span>'+esc(t('profit'))+(c.margin!=null?' · '+Math.round(c.margin)+'%':'')+'</span></div><div class="stat"><b class="num">'+rm(c.perPax)+'</b><span>'+esc(t('perPax'))+'</span></div></div>'+
+  (!c.bought&&nop?'<div class="pendbox" style="margin-bottom:8px">'+esc(t('noPriceWarn',{n:nop}))+'</div>':'')+(revenue(o)?'':'<div class="pendbox" style="margin-bottom:8px">'+esc(t('priceTBC'))+'</div>')+
+  '<div class="scroll"><table><tbody><tr><td>'+esc(c.bought?t('foodBought'):t('foodEstL'))+'</td><td class="n">'+rm(c.food)+'</td></tr>'+(c.bought?'<tr><td class="mute">'+esc(t('compare'))+'</td><td class="n mute">'+rm(c.c.food)+'</td></tr>':'')+'<tr><td>'+esc(t('pkgCost'))+'</td><td class="n">'+rm(c.pkg)+'</td></tr>'+
+  o.expenses.map((e,k)=>'<tr><td>'+esc(e.name)+' <button class="btn sm warn" data-rx="'+k+'">×</button></td><td class="n">'+rm(num(e.amount))+'</td></tr>').join('')+'<tr><td><b>'+esc(t('totalCost'))+'</b></td><td class="n"><b>'+rm(c.tot)+'</b></td></tr></tbody></table></div>'+
+  '<h3>'+esc(t('otherExp'))+'</h3><div class="row"><input id="en" placeholder="'+esc(t('expPh'))+'" style="max-width:240px"><input id="ea" type="number" step="0.01" placeholder="RM" style="max-width:120px"><button class="btn" id="eAdd">'+esc(t('add'))+'</button></div><p class="mute">'+esc(t('linkHint'))+'</p>';
+  s.querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{o.expenses.splice(+b.dataset.rx,1);put('orders',o)});
+  $('#eAdd').onclick=()=>{const n=$('#en').value.trim(),a=num($('#ea').value);if(!n||a==null)return;o.expenses.push({name:n,amount:a});put('orders',o)}}
+
+/* ---------- AI import ---------- */
+let IMP={imgs:[],busy:false,results:null,err:''};
+function vImport(m){m.innerHTML='<h2>'+esc(t('importTitle'))+'</h2><p class="mute" style="margin-top:-6px;font-size:14px">'+esc(t('importHint'))+'</p>'+
+  '<div class="split"><div><div class="drop" id="drop"><p><b>'+esc(t('dropHere'))+'</b></p><div class="row" style="justify-content:center"><button class="btn pri" id="bPick">'+esc(t('pick'))+'</button><button class="btn" id="bMan">'+esc(t('manual'))+'</button></div></div>'+
+  (IMP.imgs.length?'<div class="shot" style="margin-top:10px">'+IMP.imgs.map((b,k)=>'<img src="'+b.url+'" alt="'+(k+1)+'" style="display:block;width:100%">').join('')+'</div><div class="row" style="margin-top:10px"><button class="btn pri" id="bAI"'+(IMP.busy?' disabled':'')+'>'+esc(IMP.busy?t('aiBusy'):t('aiRun'))+'</button><button class="btn" id="bClr">'+esc(t('clear'))+'</button></div>':'')+
+  '<p style="color:var(--chili)">'+esc(IMP.err)+'</p></div><div>'+
+  (IMP.results?IMP.results.map((o,k)=>'<div class="panel" style="margin-bottom:14px" data-r="'+k+'"><div class="row"><h3 style="margin:0">'+esc(t('orderN'))+' '+(k+1)+': '+esc(o.customer||t('tbc'))+'</h3><span class="sp"></span>'+(o._saved?'<span class="chip ok">'+esc(t('saved'))+' '+esc(o.no)+'</span>':'<button class="btn sm warn" data-skip>'+esc(t('skip'))+'</button>')+'</div><div class="'+(missing(o).length?'pendbox':'okbox')+' missline" style="margin:10px 0">'+missText(o)+'</div><div class="form">'+orderForm(o)+'</div>'+(o._saved?'':'<button class="btn pri" data-save style="margin-top:12px">'+esc(t('saveConfirm'))+'</button>')+'</div>').join(''):'<div class="empty">'+esc(t('resultsHere'))+'</div>')+'</div></div>';
+  $('#bPick').onclick=()=>$('#fileImg').click();$('#bMan').onclick=()=>go({v:'orderedit',draft:blankOrder(),isNew:true});
+  const dz=$('#drop');dz.ondragover=e=>e.preventDefault();dz.ondrop=e=>{e.preventDefault();addImgs(e.dataTransfer.files)};
+  if($('#bAI'))$('#bAI').onclick=runAI;if($('#bClr'))$('#bClr').onclick=()=>{IMP={imgs:[],busy:false,results:null,err:''};render()};
+  m.querySelectorAll('[data-r]').forEach(p=>{const o=IMP.results[+p.dataset.r];const fm=p.querySelector('.form');
+    wireForm(fm,o,render);
+    const sv=p.querySelector('[data-save]');if(sv)sv.onclick=()=>{readForm(fm,o);const c=clean(o);delete c._saved;saveOrder(c);o._saved=true;o.no=c.no;render()};
+    const sk=p.querySelector('[data-skip]');if(sk)sk.onclick=()=>{IMP.results.splice(+p.dataset.r,1);render()}})}
+function addImgs(files){[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>IMP.imgs.push({blob:f,url:URL.createObjectURL(f)}));IMP.results=null;IMP.err='';if(V.v!=='import')V={v:'import'};render()}
+$('#fileImg').onchange=e=>{addImgs(e.target.files);e.target.value=''};
+document.addEventListener('paste',e=>{const fs=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/')).map(i=>i.getAsFile());if(fs.length){e.preventDefault();addImgs(fs)}});
+const AIPROMPT=()=>`You are the order-entry assistant for a Malaysian catering / buffet business. The image is a WhatsApp order screenshot (Malay / English / Chinese mixed). One image may contain several orders (each message usually starts with the customer name). Ignore system lines such as "message deleted", "pinned", timestamps.
+Rules: extract ONLY what is clearly written. Never guess or fill in. Anything not written = null, and add the field name to "missing". Put contradictions or unclear text in "flags". Do not compute total pax or total price yourself.
+Today is ${todayStr()}. Convert DD.MM.YYYY to YYYY-MM-DD and time to 24-hour HH:MM. If a weekday is written, copy it to weekday_text.
+Malay: kotak = box/carton (for drinks, "2 kotak drinking water" = 2 cartons), ctn = carton, alas meja = table cloth, sudu = spoon, garpu/gapu = fork, kotak paper tapao = paper takeaway box, budak kecil = children, portion budak = children's portion, telur mata = fried egg, perlu sedia = need to prepare, inv/invs = invoice, pax = persons, packs = packs.
+service: individual packs = "packed", round table = "round_table", buffet = "buffet", unclear = null.
+Write packaging, invoice_notes and special as short, clear, polite English sentences with proper capitalisation (they are printed on documents the customer sees). Put in special only requirements not already covered by packaging, cutlery, table_cloth or children_portion. Write name_zh in Chinese. Write flags in ${['Chinese','English','Malay'][LANG]}.
+If items should go on separate invoices, set "inv" to 1, 2, … per item; otherwise 1.
+Reply with JSON only:
+{"orders":[{"customer":string|null,"contact":string|null,"event":string|null,"venue":string|null,"date":"YYYY-MM-DD"|null,"time":"HH:MM"|null,"weekday_text":string|null,"service":"packed"|"round_table"|"buffet"|"other"|null,"pax":number|null,"tables":number|null,"pax_per_table":number|null,"price_per_pax":number|null,"total_price":number|null,
+"items":[{"name":"original text","name_zh":"中文","qty":number|null,"unit":string|null,"unit_price":number|null,"kind":"food"|"drink"|"other","inv":number,"note":string|null}],
+"packaging":string|null,"cutlery":[only those explicitly asked, from "spoon","fork","chopsticks","knife","straw"],"cutlery_general":true if "cutlery" is asked without detail else false,"table_cloth":true|null,"children_portion":true|null,
+"invoice_notes":string|null,"special":string|null,"raw_text":"this order's original text verbatim","missing":[string],"flags":[string]}]}`;
+async function runAI(){const sample=await (window.claude?.use?.('sample')??null);if(!sample){IMP.err=t('noAI');render();return}
+  IMP.busy=true;IMP.err='';render();
+  try{const lim=await sample.limits().catch(()=>null);if(!lim?.images)throw{message:t('noAI')};
+    const out=[];for(const im of IMP.imgs){const r=await sample.json(AIPROMPT(),{images:[im.blob],modelTier:'default'});(r?.orders||[]).forEach(x=>out.push(fromAI(x)))}
+    IMP.results=out;if(!out.length)IMP.err=t('noOrders')}
+  catch(e){IMP.err=t('aiFail')+(e.code==='not_granted'?'not allowed':e.code==='rate_limited'?'rate limited':(e.message||e.code))}
+  IMP.busy=false;render()}
+function fromAI(x){const o=blankOrder();const S2=v=>v==null?'':String(v);
+  Object.assign(o,{customer:S2(x.customer),contact:S2(x.contact),event:S2(x.event),venue:S2(x.venue),date:/^\d{4}-\d\d-\d\d$/.test(x.date||'')?x.date:'',time:/^\d\d?:\d\d$/.test(x.time||'')?x.time.padStart(5,'0'):'',service:SERVICES.includes(x.service)?x.service:'',pax:S2(x.pax),tables:S2(x.tables),paxPerTable:S2(x.pax_per_table),pricePerPax:S2(x.price_per_pax),total:S2(x.total_price),
+    items:(x.items||[]).map(i=>({name:S2(i.name),nameZh:S2(i.name_zh),qty:S2(i.qty),unit:S2(i.unit),unitPrice:S2(i.unit_price),kind:['food','drink','other'].includes(i.kind)?i.kind:'food',inv:String(num(i.inv)||1),note:S2(i.note)})),
+    packaging:S2(x.packaging),cutlery:(x.cutlery||[]).filter(c=>CUTS.includes(c)),cutleryGeneral:!!x.cutlery_general,tableCloth:!!x.table_cloth,childPortion:!!x.children_portion,invoiceNotes:S2(x.invoice_notes),notes:S2(x.special),rawText:S2(x.raw_text),flags:(x.flags||[]).map(S2)});
+  if(!o.pax&&num(o.tables)&&num(o.paxPerTable))o.flags.push(o.tables+' × '+o.paxPerTable+' = '+num(o.tables)*num(o.paxPerTable)+' pax');
+  if(x.weekday_text&&o.date){const d=parseD(o.date);const map={sunday:0,monday:1,tuesday:2,wednesday:3,thursday:4,friday:5,saturday:6,ahad:0,isnin:1,selasa:2,rabu:3,khamis:4,jumaat:5,sabtu:6};const w=map[String(x.weekday_text).toLowerCase().replace(/[^a-z]/g,'')];if(w!=null&&d&&d.getDay()!==w)o.flags.push('⚠ '+x.weekday_text+' ≠ '+fmtD(o.date))}
+  return o}
+
+/* ---------- recipes ---------- */
+const rst=r=>RST[r.status]||r.status||'draft';
+function vRecipes(m){const rs=list('recipes').sort((a,b)=>a.name.localeCompare(b.name));
+  m.innerHTML='<div class="row"><h2>'+esc(t('recipesTitle'))+'</h2><span class="sp"></span><button class="btn pri" id="bR">'+esc(t('newRecipeBtn'))+'</button></div><p class="mute" style="margin-top:-6px;font-size:14px">'+esc(t('recipesHint'))+'</p>'+
+  (rs.length?'<div class="scroll"><table class="stack"><thead><tr><th>'+esc(t('recipeName'))+'</th><th>'+esc(t('aliases'))+'</th><th class="n">'+esc(t('ingCount'))+'</th><th class="n">'+esc(t('waste'))+'</th><th>'+esc(t('status'))+'</th><th>'+esc(t('hist'))+'</th></tr></thead><tbody>'+rs.map(r=>{const h=history(r);return '<tr data-id="'+esc(r.id)+'" style="cursor:pointer"><td data-l="'+esc(t('recipeName'))+'"><b>'+esc(r.name)+'</b></td><td data-l="'+esc(t('aliases'))+'">'+esc(r.aliases)+'</td><td class="n" data-l="'+esc(t('ingCount'))+'">'+(r.lines||[]).length+'</td><td class="n" data-l="'+esc(t('waste'))+'">'+esc(r.waste)+'%</td><td data-l="'+esc(t('status'))+'"><span class="chip '+(rst(r)==='ok'?'ok':'pend')+'">'+esc(t('st_'+rst(r)))+'</span></td><td data-l="'+esc(t('hist'))+'">'+(h.n?h.n+' '+esc(t('records')):'—')+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+esc(t('noRecipes'))+'</div>');
+  m.querySelectorAll('[data-id]').forEach(x=>x.onclick=()=>go({v:'recipe',draft:clean(S.recipes[x.dataset.id])}));
+  $('#bR').onclick=()=>go({v:'recipe',draft:{id:uid(),name:'',aliases:'',waste:set().waste,lines:[{ing:'',qty:'',unit:'g'}],status:'draft'}})}
+function history(r){const per={};let n=0;list('orders').forEach(o=>{if(!o.actual||!Object.keys(o.actual).length)return;const its=(o.items||[]).filter(i=>matchRecipes(i.name).includes(r));if(!its.length)return;
+  const c=calc(o);const portions=its.reduce((s,i)=>s+(num(i.qty)||headcount(o)||0),0);if(!portions)return;n++;
+  (r.lines||[]).forEach(l=>{const a=num(o.actual[l.ing]);const line=c.lines.find(x=>norm(x.ing)===norm(l.ing));if(a==null||!line)return;const [bq]=toBase(num(l.qty)||0,l.unit);const share=line.q?portions*bq*(1+(num(r.waste)||0)/100)/line.q:1;
+    (per[l.ing]=per[l.ing]||[]).push(toBase(a,bigU(line.unit))[0]*share/portions)})});
+  return{n,per}}
+function vRecipe(m){const r=V.draft;r.status=rst(r);const h=history(r);
+  m.innerHTML='<div class="row"><button class="btn sm" id="bBk">← '+esc(t('tab_recipes'))+'</button><span class="sp"></span>'+(S.recipes[r.id]?'<button class="btn warn sm" id="bRd">'+esc(t('delete'))+'</button>':'')+'</div><h2>'+esc(r.name||t('newRecipeBtn'))+'</h2>'+
+  '<div class="fgrid"><label class="f">'+esc(t('recipeName'))+'<input id="rn" value="'+esc(r.name)+'"></label><label class="f">'+esc(t('aliases'))+'<input id="ra" value="'+esc(r.aliases)+'"></label><label class="f">'+esc(t('waste'))+'<input id="rw" type="number" value="'+esc(r.waste)+'"></label><label class="f">'+esc(t('status'))+'<select id="rs">'+['draft','ai','demo','ok'].map(x=>'<option value="'+x+'"'+(r.status===x?' selected':'')+'>'+esc(t('st_'+x))+'</option>').join('')+'</select></label></div>'+
+  '<h3>'+esc(t('perPortion'))+'</h3><div class="scroll"><table class="stack"><thead><tr><th>'+esc(t('ingredient'))+'</th><th class="n">'+esc(t('perPortion'))+'</th><th>'+esc(t('unit'))+'</th><th>'+esc(t('hist'))+'</th><th></th></tr></thead><tbody id="rl">'+(r.lines||[]).map((l,k)=>{const hs=h.per[l.ing];const avg=hs?hs.reduce((a,b)=>a+b,0)/hs.length:null;
+    return '<tr data-k="'+k+'"><td data-l="'+esc(t('ingredient'))+'"><input data-l2="ing" value="'+esc(l.ing)+'" list="ingList"></td><td class="n" data-l="'+esc(t('perPortion'))+'"><input data-l2="qty" type="number" step="any" value="'+esc(l.qty)+'" style="max-width:100px"></td><td data-l="'+esc(t('unit'))+'"><select data-l2="unit">'+['g','ml','pc'].map(u=>'<option'+(l.unit===u?' selected':'')+'>'+u+'</option>').join('')+'</select></td><td data-l="'+esc(t('hist'))+'">'+(avg!=null?r2(avg)+' '+esc(l.unit)+' <button class="btn sm" data-use="'+k+'" data-v="'+r2(avg)+'">'+esc(t('useIt'))+'</button>':'—')+'</td><td><button class="btn sm warn" data-rm="'+k+'">×</button></td></tr>'}).join('')+'</tbody></table></div>'+
+  '<datalist id="ingList">'+list('ingredients').map(i=>'<option value="'+esc(i.name)+'">').join('')+'</datalist>'+
+  '<div class="row" style="margin-top:8px"><button class="btn sm" id="bAddL">'+esc(t('addIng'))+'</button><button class="btn sm" id="bAIR">'+esc(t('aiEst'))+'</button><span id="aiR" class="mute"></span></div>'+
+  '<label class="f" style="margin-top:10px">'+esc(t('methodNotes'))+'<textarea id="rnote">'+esc(r.notes)+'</textarea></label><div class="row" style="margin-top:12px"><button class="btn pri" id="bRs">'+esc(t('saveRecipe'))+'</button></div>';
+  const read=()=>{r.name=$('#rn').value.trim();r.aliases=$('#ra').value.trim();r.waste=$('#rw').value;r.status=$('#rs').value;r.notes=$('#rnote').value;
+    r.lines=[...document.querySelectorAll('#rl tr')].map(tr=>{const l={};tr.querySelectorAll('[data-l2]').forEach(e=>l[e.dataset.l2]=e.value.trim());return l})};
+  $('#bBk').onclick=()=>go({v:'recipes'});
+  $('#bAddL').onclick=()=>{read();r.lines.push({ing:'',qty:'',unit:'g'});render()};
+  m.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{read();r.lines.splice(+b.dataset.rm,1);render()});
+  m.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{read();r.lines[+b.dataset.use].qty=b.dataset.v;render()});
+  $('#bRs').onclick=()=>{read();if(!r.name){toast(t('needName'));return}r.lines=r.lines.filter(l=>l.ing);put('recipes',r,true);toast(t('saved'));go({v:'recipes'})};
+  if($('#bRd'))$('#bRd').onclick=()=>confirmBox(t('confirmDelRecipe'),()=>{del('recipes',r.id);go({v:'recipes'})});
+  $('#bAIR').onclick=async()=>{read();const sample=await (window.claude?.use?.('sample')??null);if(!sample){$('#aiR').textContent=t('noAI');return}
+    $('#aiR').textContent=t('estimating');const ref=list('recipes').filter(x=>x.id!==r.id&&(x.lines||[]).length).map(x=>({name:x.name,waste:x.waste,lines:x.lines}));
+    try{const res=await sample.json('You help a Malaysian catering kitchen. Estimate the ingredients for ONE portion (one pack / one person) of the dish "'+r.name+'". Follow the portion style of this kitchen\'s existing recipes below and reuse their ingredient names where possible. Units must be g, ml or pc. Reply JSON only: {"lines":[{"ing":string,"qty":number,"unit":"g"|"ml"|"pc"}],"note":"short reason in '+['Chinese','English','Malay'][LANG]+'"}\nExisting recipes: '+JSON.stringify(ref).slice(0,12000),{modelTier:'default'});
+      r.lines=(res.lines||[]).filter(l=>l.ing).map(l=>({ing:String(l.ing),qty:String(num(l.qty)??''),unit:['g','ml','pc'].includes(l.unit)?l.unit:'g'}));r.status='ai';r.notes=(r.notes?r.notes+'\n':'')+'AI: '+String(res.note||'');render()}
+    catch(e){$('#aiR').textContent=t('aiFail')+(e.message||e.code)}}}
+
+/* ---------- purchase receipts via AI ---------- */
+let RC=null;
+function receiptHtml(){const os=list('orders').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  if(!RC||(!RC.busy&&!RC.data))return '<div class="panel" style="margin-bottom:12px"><div class="row"><b>'+esc(t('scanReceipt'))+'</b><span class="sp"></span><button class="btn pri" id="rcPick">'+esc(t('pick'))+'</button></div><p class="mute" style="margin:6px 0 0">'+esc(t('receiptHint'))+'</p>'+(RC&&RC.err?'<p style="color:var(--chili)">'+esc(RC.err)+'</p>':'')+'</div>';
+  if(RC.busy)return '<div class="panel" style="margin-bottom:12px"><b>'+esc(t('aiBusy'))+'</b></div>';
+  const d=RC.data;return '<div class="panel" style="margin-bottom:12px" id="rcBox"><div class="row"><b>'+esc(t('receiptReview'))+'</b><span class="sp"></span><button class="btn sm" id="rcX">'+esc(t('cancel'))+'</button></div>'+
+  '<div class="split" style="margin-top:10px"><div class="shot"><img src="'+RC.url+'" alt="receipt" style="display:block;width:100%"></div><div><div class="fgrid"><label class="f">'+esc(t('date'))+'<input id="rcD" type="date" value="'+esc(d.date||todayStr())+'"></label><label class="f">'+esc(t('supplier'))+'<input id="rcS" value="'+esc(d.supplier)+'"></label><label class="f">'+esc(t('forOrder'))+'<select id="rcO"><option value="">'+esc(t('stock'))+'</option>'+os.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.no+' '+o.customer)+'</option>').join('')+'</select></label></div>'+
+  d.lines.map((l,k)=>'<div class="rcrow" data-k="'+k+'"><input type="checkbox" data-r="inc"'+(l.inc!==false?' checked':'')+' aria-label="'+esc(t('include'))+'"><div><input data-r="ing" value="'+esc(l.ing)+'" list="ingList2" aria-label="'+esc(t('ingredient'))+'"><div class="mute">'+esc(l.name)+(ingMaster(l.ing)?'':' · <span class="chip pend">'+esc(t('newTag'))+'</span>')+'</div></div><input data-r="qty" type="number" step="any" value="'+esc(l.qty)+'" aria-label="'+esc(t('qty'))+'"><select data-r="unit">'+['kg','g','L','ml','pc'].map(u=>'<option'+(l.unit===u?' selected':'')+'>'+u+'</option>').join('')+'</select><input data-r="amount" type="number" step="0.01" value="'+esc(l.amount)+'" aria-label="'+esc(t('amount'))+'"></div>').join('')+
+  (d.total!=null?'<p class="mute">Total: '+rm(num(d.total))+' · '+esc(t('amount'))+': '+rm(d.lines.reduce((s,l)=>s+(num(l.amount)||0),0))+'</p>':'')+'<button class="btn pri" id="rcSave" style="margin-top:10px">'+esc(t('saveAll'))+'</button></div></div></div>'}
+function wireReceipt(m){const pick=$('#rcPick');if(pick){let inp=document.createElement('input');inp.type='file';inp.accept='image/*';pick.onclick=()=>inp.click();
+    inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const sample=await (window.claude?.use?.('sample')??null);if(!sample){RC={err:t('noAI')};render();return}
+      RC={busy:true,url:URL.createObjectURL(f)};render();
+      try{const names=list('ingredients').map(i=>i.name);const res=await sample.json('This image is a supplier receipt or invoice for a Malaysian catering kitchen (Malay / English / Chinese). Extract each purchased ingredient line. For every line give: "name" as printed; "ing" = the matching name from this list of existing ingredients if it is the same item, otherwise a short clean new name written like the existing ones (Chinese + English); "qty" as a number and "unit" as one of kg, g, L, ml, pc (convert e.g. "5KG" to qty 5 unit kg, "1 tray egg (30)" to qty 30 unit pc); "amount" = the line total in RM. Skip tax, discount, delivery and total lines. If something is unreadable, leave it null. Reply JSON only: {"supplier":string|null,"date":"YYYY-MM-DD"|null,"total":number|null,"lines":[{"name":string,"ing":string,"qty":number|null,"unit":string,"amount":number|null}]}\nExisting ingredients: '+JSON.stringify(names),{images:[f],modelTier:'default'});
+        RC={url:RC.url,data:{supplier:String(res.supplier||''),date:/^\d{4}-\d\d-\d\d$/.test(res.date||'')?res.date:'',total:num(res.total),lines:(res.lines||[]).filter(l=>l&&(l.ing||l.name)).map(l=>({name:String(l.name||''),ing:String(l.ing||l.name||''),qty:l.qty==null?'':String(l.qty),unit:['kg','g','L','ml','pc'].includes(l.unit)?l.unit:'kg',amount:l.amount==null?'':String(l.amount),inc:true}))}}}
+      catch(e){RC={err:t('aiFail')+(e.message||e.code)}}render()}}
+  const box=$('#rcBox');if(!box)return;
+  const read=()=>{const d=RC.data;d.date=$('#rcD').value;d.supplier=$('#rcS').value.trim();d.orderId=$('#rcO').value;box.querySelectorAll('.rcrow').forEach(r=>{const l=d.lines[+r.dataset.k];r.querySelectorAll('[data-r]').forEach(e=>l[e.dataset.r]=e.type==='checkbox'?e.checked:e.value.trim())})};
+  box.addEventListener('change',e=>{if(e.target.dataset.r==='ing'){read();render()}});
+  $('#rcX').onclick=()=>{RC=null;render()};
+  $('#rcSave').onclick=()=>{read();const d=RC.data;let n=0;d.lines.forEach(l=>{if(!l.inc||!l.ing||!num(l.qty)||num(l.amount)==null)return;
+      if(!ingMaster(l.ing))put('ingredients',{id:uid(),name:l.ing,pack:'',packUnit:l.unit},true);put('purchases',{id:uid(),date:d.date,ing:l.ing,qty:l.qty,unit:l.unit,price:l.amount,supplier:d.supplier,orderId:d.orderId||''},true);n++});
+    RC=null;toast(t('saved')+' '+n);render()}}
+
+/* ---------- purchases ---------- */
+function vBuy(m){const ps=list('purchases').sort((a,b)=>(b.date||'').localeCompare(a.date||''));const ings=list('ingredients').sort((a,b)=>a.name.localeCompare(b.name));const os=list('orders').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const mon=todayStr().slice(0,7);const monSum=ps.filter(p=>(p.date||'').startsWith(mon)).reduce((s,p)=>s+(num(p.price)||0),0);
+  m.innerHTML='<h2>'+esc(t('buyTitle'))+'</h2><div class="stats"><div class="stat"><b class="num">'+rm(monSum)+'</b><span>'+esc(t('monthBuy'))+'</span></div><div class="stat"><b class="num">'+ps.length+'</b><span>'+esc(t('buyRecs'))+'</span></div><div class="stat"><b class="num">'+ings.length+'</b><span>'+esc(t('ingN'))+'</span></div></div>'+
+  receiptHtml()+'<div class="panel"><b>'+esc(t('recordBuy'))+'</b><div class="fgrid" style="margin-top:8px"><label class="f">'+esc(t('date'))+'<input id="pd" type="date" value="'+todayStr()+'"></label><label class="f">'+esc(t('ingredient'))+'<input id="pi" list="ingList2"></label><label class="f">'+esc(t('qty'))+'<input id="pq" type="number" step="any"></label><label class="f">'+esc(t('unit'))+'<select id="pu">'+['kg','g','L','ml','pc'].map(u=>'<option>'+u+'</option>').join('')+'</select></label><label class="f">'+esc(t('amount'))+'<input id="pp" type="number" step="0.01"></label><label class="f">'+esc(t('supplier'))+'<input id="ps"></label><label class="f">'+esc(t('forOrder'))+'<select id="po"><option value="">'+esc(t('stock'))+'</option>'+os.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.no+' '+o.customer)+'</option>').join('')+'</select></label></div><button class="btn pri" id="pAdd" style="margin-top:10px">'+esc(t('saveBuy'))+'</button></div>'+
+  '<datalist id="ingList2">'+ings.map(i=>'<option value="'+esc(i.name)+'">').join('')+'</datalist>'+
+  '<h3>'+esc(t('buyRecs'))+'</h3>'+(ps.length?'<div class="scroll"><table class="stack"><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('ingredient'))+'</th><th class="n">'+esc(t('qty'))+'</th><th class="n">'+esc(t('amount'))+'</th><th class="n">'+esc(t('price'))+'</th><th>'+esc(t('supplier'))+'</th><th>'+esc(t('tab_home'))+'</th><th></th></tr></thead><tbody>'+ps.map(p=>{const [bq,bu]=toBase(num(p.qty)||0,p.unit);const u=bq?num(p.price)/bq*(bu==='pc'?1:1000):null;const o=S.orders[p.orderId];
+    return '<tr><td data-l="'+esc(t('date'))+'">'+esc(fmtD(p.date))+'</td><td data-l="'+esc(t('ingredient'))+'"><b>'+esc(p.ing)+'</b>'+(p.note?' <span class="chip">'+esc(p.note)+'</span>':'')+'</td><td class="n" data-l="'+esc(t('qty'))+'">'+esc(p.qty)+' '+esc(p.unit)+'</td><td class="n" data-l="'+esc(t('amount'))+'">'+rm(num(p.price))+'</td><td class="n" data-l="'+esc(t('price'))+'">'+rm(u)+'/'+bigU(bu)+'</td><td data-l="'+esc(t('supplier'))+'">'+esc(p.supplier)+'</td><td data-l="'+esc(t('tab_home'))+'">'+esc(o?o.no:'')+'</td><td><button class="btn sm warn" data-pd="'+esc(p.id)+'">×</button></td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+esc(t('noBuys'))+'</div>')+
+  '<h3>'+esc(t('ingMaster'))+'</h3><div class="scroll"><table class="stack"><thead><tr><th>'+esc(t('ingredient'))+'</th><th class="n">'+esc(t('perPack'))+'</th><th>'+esc(t('unit'))+'</th><th>'+esc(t('latest'))+'</th><th></th></tr></thead><tbody>'+ings.map(i=>{const uc=unitCost(i.name);return '<tr data-ing="'+esc(i.id)+'"><td data-l="'+esc(t('ingredient'))+'"><b>'+esc(i.name)+'</b></td><td class="n" data-l="'+esc(t('perPack'))+'"><input data-g="pack" type="number" step="any" value="'+esc(i.pack)+'" style="max-width:90px"></td><td data-l="'+esc(t('unit'))+'"><select data-g="packUnit">'+['kg','g','L','ml','pc'].map(u=>'<option'+(i.packUnit===u?' selected':'')+'>'+u+'</option>').join('')+'</select></td><td data-l="'+esc(t('latest'))+'">'+(uc?rm(uc.cost*(uc.unit==='pc'?1:1000))+'/'+bigU(uc.unit)+' · '+esc(fmtD(uc.date)):'—')+'</td><td><button class="btn sm warn" data-gd="'+esc(i.id)+'">×</button></td></tr>'}).join('')+'</tbody></table></div><div class="row" style="margin-top:8px"><input id="ni" placeholder="'+esc(t('newIng'))+'" style="max-width:240px"><button class="btn" id="niAdd">'+esc(t('addIng2'))+'</button></div>';
+  $('#pAdd').onclick=()=>{const p={id:uid(),date:$('#pd').value,ing:$('#pi').value.trim(),qty:$('#pq').value,unit:$('#pu').value,price:$('#pp').value,supplier:$('#ps').value.trim(),orderId:$('#po').value};
+    if(!p.ing||!num(p.qty)||num(p.price)==null){toast(t('needBuy'));return}
+    if(!ingMaster(p.ing))put('ingredients',{id:uid(),name:p.ing,pack:'',packUnit:p.unit},true);put('purchases',p)};
+  m.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>confirmBox(t('confirmDelBuy'),()=>del('purchases',b.dataset.pd)));
+  m.querySelectorAll('[data-gd]').forEach(b=>b.onclick=()=>confirmBox(t('confirmDelIng'),()=>del('ingredients',b.dataset.gd)));
+  m.querySelectorAll('[data-ing] [data-g]').forEach(el=>el.onchange=()=>{const i=S.ingredients[el.closest('tr').dataset.ing];i[el.dataset.g]=el.value;put('ingredients',i,true)});
+  wireReceipt(m);$('#niAdd').onclick=()=>{const n=$('#ni').value.trim();if(n&&!ingMaster(n))put('ingredients',{id:uid(),name:n,pack:'',packUnit:'kg'})}}
+
+/* ---------- settings / backup ---------- */
+function shrinkImg(file,maxW,maxH){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const k=Math.min(1,maxW/img.width,maxH/img.height);const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);let u=c.toDataURL('image/png');
+  if(u.length>150000){const c2=document.createElement('canvas');c2.width=c.width;c2.height=c.height;const g2=c2.getContext('2d');g2.fillStyle='#fff';g2.fillRect(0,0,c.width,c.height);g2.drawImage(c,0,0);u=c2.toDataURL('image/jpeg',0.85)}res(u)};img.onerror=rej;img.src=URL.createObjectURL(file)})}
+function stampImg(file){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const k=Math.min(1,320/img.width,320/img.height);const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);
+  const d=g.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){const mx=Math.max(p[i],p[i+1],p[i+2]),mn=Math.min(p[i],p[i+1],p[i+2]);const light=(p[i]+p[i+1]+p[i+2])/3;const sat=mx-mn;
+    if(light>200&&sat<40)p[i+3]=0;else if(light>160&&sat<40)p[i+3]=Math.round(255*(200-light)/40)}g.putImageData(d,0,0);res(c.toDataURL('image/png'))};img.onerror=rej;img.src=URL.createObjectURL(file)})}
+function vSettings(m){if(!V.sd)V.sd=clean(set());const st=V.sd;
+  const F=(id,k,v,ta)=>'<label class="f">'+esc(t(k))+(ta?'<textarea data-sf="'+id+'" style="min-height:90px">'+esc(v)+'</textarea>':'<input data-sf="'+id+'" value="'+esc(v)+'">')+'</label>';
+  const termList=ty=>st.terms.map((x,k)=>x.type!==ty?'':'<div class="term" data-tk="'+k+'"><div class="row"><input data-tf="name" value="'+esc(x.name)+'" style="max-width:260px" aria-label="'+esc(t('termName'))+'"><label class="cb"><input type="radio" name="def_'+ty+'" data-tdef'+((ty==='qt'?st.defQt:st.defInv)===x.id?' checked':'')+'>'+esc(t('isDefault'))+'</label><span class="sp"></span><button class="btn sm warn" data-tdel="'+k+'">×</button></div><textarea data-tf="text" style="margin-top:6px;min-height:60px" aria-label="'+esc(t('termText'))+'">'+esc(x.text)+'</textarea></div>').join('');
+  m.innerHTML='<div class="row"><h2>'+esc(t('setTitle'))+'</h2><span class="sp"></span><button class="btn pri" data-ssave>'+esc(t('saveSet'))+'</button></div><div id="setForm">'+
+  '<div class="panel"><b>'+esc(t('company'))+'</b><div class="fgrid" style="margin-top:8px">'+F('business','bizName',st.business)+F('regNo','regNo',st.regNo)+F('phone','phone',st.phone)+F('email','email',st.email)+'</div><div class="fgrid" style="margin-top:10px">'+F('address','address',st.address,1)+F('bank','bank',st.bank,1)+'</div>'+
+  '<div class="fgrid" style="margin-top:10px">'+F('validDays','validDays',st.validDays)+'<label class="f">'+esc(t('defPrint'))+'<select data-sf="printLang"><option value="1"'+(num(st.printLang)!==2?' selected':'')+'>English</option><option value="2"'+(num(st.printLang)===2?' selected':'')+'>Bahasa Melayu</option></select></label></div>'+
+  '<div class="imgs"><div><b>'+esc(t('logo'))+'</b><div class="imgbox">'+(okImg(st.logo)?'<img src="'+esc(st.logo)+'" alt="logo">':'')+'</div><div class="row"><button class="btn sm" id="lgUp">'+esc(t('uploadLogo'))+'</button>'+(st.logo?'<button class="btn sm warn" id="lgRm">'+esc(t('removeX'))+'</button>':'')+'</div></div>'+
+  '<div><b>'+esc(t('sigTitle'))+'</b>'+(okImg(st.sig)?'<div class="imgbox"><img src="'+esc(st.sig)+'" alt="signature"></div><div class="row"><button class="btn sm warn" id="sgRm">'+esc(t('removeX'))+'</button></div>':'<p class="mute">'+esc(t('sigDraw'))+'</p><canvas id="pad" width="420" height="150"></canvas><div class="row"><button class="btn sm" id="pdClr">'+esc(t('sigClear'))+'</button><button class="btn sm pri" id="pdOk">'+esc(t('sigSave'))+'</button><button class="btn sm" id="sgUp">'+esc(t('sigUpload'))+'</button></div>')+
+  '<div style="margin-top:8px">'+F('sigName','sigName',st.sigName)+'</div></div>'+
+  '<div><b>'+esc(t('stampTitle'))+'</b><div class="imgbox">'+(okImg(st.stamp)?'<img src="'+esc(st.stamp)+'" alt="stamp">':'')+'</div><div class="row"><button class="btn sm" id="stUp">'+esc(t('uploadStamp'))+'</button>'+(st.stamp?'<button class="btn sm warn" id="stRm">'+esc(t('removeX'))+'</button>':'')+'</div><p class="mute">'+esc(t('stampHint'))+'</p></div></div></div>'+
+  '<div class="panel" style="margin-top:12px"><b>'+esc(t('termsTitle'))+'</b><p class="mute">'+esc(t('termName'))+' / '+esc(t('termText'))+'</p><h3>'+esc(t('qtTermsH'))+'</h3>'+termList('qt')+'<button class="btn sm" data-tadd="qt">'+esc(t('addTerm'))+'</button><h3>'+esc(t('invTermsH'))+'</h3>'+termList('inv')+'<button class="btn sm" data-tadd="inv">'+esc(t('addTerm'))+'</button></div>'+
+  '<div class="panel" style="margin-top:12px"><b>'+esc(t('extrasL'))+'</b><div style="margin-top:8px">'+st.extrasRows.map((x,k)=>'<div class="exrow" data-ek="'+k+'"><input data-ef="name" value="'+esc(x.name)+'" aria-label="'+esc(t('exName'))+'"><select data-ef="per" aria-label="'+esc(t('exPer'))+'">'+['pack','pax','order'].map(p=>'<option value="'+p+'"'+(x.per===p?' selected':'')+'>'+esc(t('per_'+p))+'</option>').join('')+'</select><input data-ef="qty" type="number" value="'+esc(x.qty)+'" aria-label="'+esc(t('qty'))+'"><label class="cb"><input type="checkbox" data-ef="on"'+(x.on?' checked':'')+'>'+esc(t('exOn'))+'</label><button class="btn sm warn" data-edel="'+k+'">×</button></div>').join('')+'</div><button class="btn sm" id="exAdd">'+esc(t('addRow'))+'</button></div>'+
+  '<div class="panel" style="margin-top:12px"><b>'+esc(t('kitchenSet'))+'</b><div class="fgrid" style="margin-top:8px"><label class="f">'+esc(t('childPct'))+'<input data-sf="childPct" type="number" value="'+esc(Math.round((num(st.childFactor)??0.7)*100))+'"></label><label class="f">'+esc(t('wastePct'))+'<input data-sf="waste" type="number" value="'+esc(st.waste)+'"></label></div><p class="mute" style="font-size:14px">'+esc(t('kitchenHelp'))+'</p>'+F('supplies','suppliesL',st.supplies,1)+'</div>'+
+  '<div class="panel" style="margin-top:12px"><b>'+esc(t('equipSet'))+'</b><div class="fgrid" style="margin-top:8px">'+F('hotMl','hotMl',st.hotMl)+F('coldMl','coldMl',st.coldMl)+F('hotJugL','hotJugL',st.hotJugL)+F('coldJugL','coldJugL',st.coldJugL)+'</div><div style="margin-top:10px">'+F('catalog','catalog',st.catalog,1)+'</div></div>'+
+  '</div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn pri" data-ssave>'+esc(t('saveSet'))+'</button></div>'+
+  (window.TASTY_STANDALONE?(()=>{const a=window.tastyAI.get();return '<h3>'+esc(t('aiSet'))+'</h3><p class="mute" style="font-size:14px">'+esc(t('aiHint'))+'</p><div class="fgrid"><label class="f">'+esc(t('aiProv'))+'<select id="aiP">'+Object.entries(window.tastyAI.providers).map(([k,v])=>'<option value="'+k+'"'+(a.provider===k?' selected':'')+'>'+esc(v.label)+'</option>').join('')+'</select></label><label class="f">'+esc(t('aiKey'))+'<input id="aiK" type="password" autocomplete="off" value="'+esc(a.key||'')+'"></label><label class="f">'+esc(t('aiModel'))+'<input id="aiM" value="'+esc(a.model||'')+'" placeholder="'+esc(window.tastyAI.providers[a.provider].model)+'"></label></div><div class="row" style="margin-top:8px"><button class="btn" id="aiT">'+esc(t('aiTest'))+'</button><span class="mute" id="aiMsg"></span></div>'})():'')+
+  '<h3>'+esc(t('backup'))+'</h3><p class="mute" style="font-size:14px">'+esc(mode==='db'?t('backupDb'):t('backupLocal'))+'</p><div class="row"><button class="btn" id="bExp">'+esc(t('exportB'))+'</button><button class="btn" id="bImpJ">'+esc(t('importB'))+'</button></div><input type="file" id="imgPick" accept="image/*" hidden>';
+  const read=()=>{m.querySelectorAll('[data-sf]').forEach(el=>{const k=el.dataset.sf;let v=el.value;if(k==='childPct'){st.childFactor=(num(v)??70)/100;return}if(['validDays','printLang','waste','hotMl','coldMl','hotJugL','coldJugL'].includes(k))v=num(v)??v;st[k]=v});
+    m.querySelectorAll('[data-tk]').forEach(el=>{const x=st.terms[+el.dataset.tk];x.name=el.querySelector('[data-tf=name]').value.trim();x.text=el.querySelector('[data-tf=text]').value.trim();if(el.querySelector('[data-tdef]').checked){if(x.type==='qt')st.defQt=x.id;else st.defInv=x.id}});
+    st.extrasRows=[...m.querySelectorAll('[data-ek]')].map(el=>({name:el.querySelector('[data-ef=name]').value.trim(),per:el.querySelector('[data-ef=per]').value,qty:num(el.querySelector('[data-ef=qty]').value)||1,on:el.querySelector('[data-ef=on]').checked}))};
+  m.querySelectorAll('[data-ssave]').forEach(b=>b.onclick=()=>{read();st.extrasRows=st.extrasRows.filter(x=>x.name);st.terms=st.terms.filter(x=>x.text||x.name);if(!okImg(st.logo)&&!String(st.business||'').trim())st.business='Tasty Catering';const o={...st,id:'main'};delete o.qtTerms;delete o.invTerms;delete o.always;put('settings',o,true);V.sd=null;toast(t('saved'));render()});
+  m.querySelectorAll('[data-tadd]').forEach(b=>b.onclick=()=>{read();st.terms.push({id:'t'+uid(),type:b.dataset.tadd,name:'',text:''});render()});
+  m.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{read();st.terms.splice(+b.dataset.tdel,1);render()});
+  m.querySelectorAll('[data-edel]').forEach(b=>b.onclick=()=>{read();st.extrasRows.splice(+b.dataset.edel,1);render()});
+  $('#exAdd').onclick=()=>{read();st.extrasRows.push({name:'',per:'order',qty:1,on:true});render()};
+  let pickFor='';const pk=$('#imgPick');pk.onchange=async()=>{const f=pk.files[0];pk.value='';if(!f)return;read();try{const u=pickFor==='stamp'?await stampImg(f):await shrinkImg(f,480,pickFor==='logo'?200:170);st[pickFor]=u;render()}catch(e){toast(t('badFile'))}};
+  $('#lgUp').onclick=()=>{pickFor='logo';pk.click()};$('#stUp').onclick=()=>{pickFor='stamp';pk.click()};if($('#stRm'))$('#stRm').onclick=()=>{read();st.stamp='';render()};if($('#lgRm'))$('#lgRm').onclick=()=>{read();st.logo='';render()};
+  if($('#sgRm'))$('#sgRm').onclick=()=>{read();st.sig='';render()};
+  if($('#sgUp'))$('#sgUp').onclick=()=>{pickFor='sig';pk.click()};
+  const pad=$('#pad');if(pad){const g=pad.getContext('2d');g.lineWidth=2.6;g.lineCap='round';g.lineJoin='round';g.strokeStyle='#111';let drawing=false,inked=false;
+    const pos=e=>{const r=pad.getBoundingClientRect();return[(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height]};
+    pad.onpointerdown=e=>{drawing=true;inked=true;pad.setPointerCapture(e.pointerId);const[x,y]=pos(e);g.beginPath();g.moveTo(x,y)};
+    pad.onpointermove=e=>{if(!drawing)return;const[x,y]=pos(e);g.lineTo(x,y);g.stroke()};pad.onpointerup=()=>drawing=false;
+    $('#pdClr').onclick=()=>{g.clearRect(0,0,pad.width,pad.height);inked=false};
+    $('#pdOk').onclick=()=>{if(!inked)return;read();st.sig=pad.toDataURL('image/png');render()}}
+  if(window.TASTY_STANDALONE){const sv=()=>window.tastyAI.set({provider:$('#aiP').value,key:$('#aiK').value.trim(),model:$('#aiM').value.trim()});
+    $('#aiP').onchange=()=>{sv();$('#aiM').placeholder=window.tastyAI.providers[$('#aiP').value].model};$('#aiK').onchange=sv;$('#aiM').onchange=sv;
+    $('#aiT').onclick=async()=>{sv();$('#aiMsg').textContent=t('aiBusy');try{const r=await window.tastyAI.json('Reply with JSON {"ok":true}.',{});$('#aiMsg').textContent=r&&r.ok?t('aiOk'):JSON.stringify(r)}catch(e){$('#aiMsg').textContent=t('aiFail')+(e.message||e)}}}
+  $('#bExp').onclick=()=>saveFile('tasty-catering-backup-'+todayStr()+'.json',JSON.stringify({app:'tasty-catering',version:3,exportedAt:new Date().toISOString(),data:S},null,1),'application/json');
+  $('#bImpJ').onclick=()=>$('#fileJson').click()}
+$('#fileJson').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const j=JSON.parse(await f.text());const d=j.data||j;const n=COLS.reduce((s,c)=>s+Object.keys(d[c]||{}).length,0);
+  confirmBox(t('importConfirm',{n}),()=>{COLS.forEach(c=>Object.values(d[c]||{}).forEach(x=>{if(x&&x.id)put(c,x,true)}));render();toast(t('imported')+' '+n)})}catch(err){toast(t('badFile'))}};
+
+function confirmBox(msg,ok){const d=document.createElement('div');d.className='ov';d.innerHTML='<div class="ovin"><p>'+esc(msg)+'</p><div class="row"><span class="sp"></span><button class="btn" data-n>'+esc(t('cancel'))+'</button><button class="btn pri" data-y>'+esc(t('ok'))+'</button></div></div>';
+  d.querySelector('[data-n]').onclick=()=>d.remove();d.querySelector('[data-y]').onclick=()=>{d.remove();ok()};document.body.append(d)}
+
+/* ---------- boot ---------- */
+render();
+(async()=>{const d=await (window.claude?.use?.('db')??null);if(!d)return;
+  let first=true;const timer=setTimeout(()=>{if(first)toast('…')},10000);
+  db=d;mode='db';const seen=new Set();
+  COLS.forEach(c=>db.collection(c).onSnapshot(snap=>{const o={};snap.docs.forEach(x=>o[x.id]={...clean(x.data()),id:x.id});S[c]=o;seen.add(c);if(seen.size===COLS.length&&first){first=false;clearTimeout(timer)}saveLocal();remoteRender()},e=>toast(t('saveFail')+(e.message||e.code))));
+  render()})();
+}
+</script>
+
