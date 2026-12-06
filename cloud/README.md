@@ -19,7 +19,9 @@
    - Database password：设一个强密码，记下来（平时用不到）
    - Region：选 **Southeast Asia (Singapore)**，离马来西亚最近
 3. 等 1–2 分钟，项目建好。
-4. 左边菜单点 **SQL Editor** → **New query**，把 `supabase/setup.sql` 的全部内容贴进去，按 **Run**。看到 “Success” 就完成了。
+4. 左边菜单点 **SQL Editor** → **New query**，把 `supabase/setup.sql` 的全部内容贴进去。
+5. **先改一处**：找到 `admin@example.com`，换成你自己登入用的 Email。这样你就是管理员。
+6. 按 **Run**，看到 “Success” 就完成了。
 
 ## 第 2 步：设置员工登入
 
@@ -29,6 +31,24 @@
    - 勾选 **Auto Confirm User**
 3. 每个员工重复一次，包括你自己。员工登入后可以在「设置」里改自己的密码。
 4. 员工离职：在这里删除他的账号，他就不能再登入。
+
+### 管理员和员工的分别
+
+| | 管理员 | 员工 |
+|---|---|---|
+| 看订单、通知、用品清单 | ✓ | ✓（看不到价钱、营业额、利润） |
+| 录入采购、拍收据给 AI 读 | ✓ | ✓ |
+| 新订单、改订单、打印文件 | ✓ | ✗ |
+| 配方、成本利润、每月报表、设置 | ✓ | ✗ |
+
+没有特别设定的账号都是**员工**。要多加一个管理员，在 SQL Editor 执行（换成他的 Email）：
+
+    insert into public.staff_roles (email, role) values (lower('someone@gmail.com'), 'admin')
+      on conflict (email) do update set role = 'admin';
+
+服务器也会挡住员工修改订单、配方和设置，不只是界面上隐藏。
+
+注意：员工的网页里不显示价钱，但订单资料本身还是会传到员工的手机。懂技术的人理论上能从浏览器工具里看到订单金额。如果以后需要连这一点都隔开，可以再加强。
 
 ## 第 3 步：AI 功能（把 Key 放在服务器）
 

@@ -9,16 +9,41 @@ create table if not exists public.docs (
   primary key (col, id)
 );
 
--- Only signed-in staff can read or write. Nobody else (anon key alone) can see anything.
+-- Who is an admin. Anyone who can sign in but is not listed here as admin is ordinary staff.
+create table if not exists public.staff_roles (
+  email text primary key,
+  role  text not null check (role in ('admin','staff'))
+);
+alter table public.staff_roles enable row level security;
+drop policy if exists "read own role" on public.staff_roles;
+create policy "read own role" on public.staff_roles for select to authenticated
+  using (lower(email) = lower(auth.jwt() ->> 'email'));
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.staff_roles
+                 where lower(email) = lower(auth.jwt() ->> 'email') and role = 'admin');
+$$;
+
+-- >>> CHANGE THIS to your own login email before running <<<
+insert into public.staff_roles (email, role) values (lower('admin@example.com'), 'admin')
+  on conflict (email) do update set role = 'admin';
+
+-- Signed-in users can read everything. Admins can change everything.
+-- Staff can only add or change purchases and ingredients (receipt entry).
 alter table public.docs enable row level security;
 drop policy if exists "staff can read"   on public.docs;
 drop policy if exists "staff can write"  on public.docs;
 drop policy if exists "staff can update" on public.docs;
 drop policy if exists "staff can delete" on public.docs;
 create policy "staff can read"   on public.docs for select to authenticated using (true);
-create policy "staff can write"  on public.docs for insert to authenticated with check (true);
-create policy "staff can update" on public.docs for update to authenticated using (true) with check (true);
-create policy "staff can delete" on public.docs for delete to authenticated using (true);
+create policy "staff can write"  on public.docs for insert to authenticated
+  with check (public.is_admin() or col in ('purchases','ingredients'));
+create policy "staff can update" on public.docs for update to authenticated
+  using (public.is_admin() or col in ('purchases','ingredients'))
+  with check (public.is_admin() or col in ('purchases','ingredients'));
+create policy "staff can delete" on public.docs for delete to authenticated
+  using (public.is_admin() or col = 'purchases');
 
 -- Live sync between phones and computers.
 alter table public.docs replica identity full;
