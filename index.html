@@ -495,6 +495,8 @@ async function exportPdf(name,el){if(!el)return;toast(t('pdfBusy'));
         if(n)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',0,n?top2:0,pw,h/mm);y=end}
       await saveFile(name+'.pdf',pdf.output('arraybuffer'),'application/pdf')}finally{box.remove()}}
   catch(e){toast(t('pdfFail')+(e.message||e))}}
+/* orders offered when recording a purchase: open orders, up to 3 days after the event */
+function buyOrders(){const lim=addDays(todayStr(),-3);return list('orders').filter(o=>!['Completed','Cancelled'].includes(o.status)&&(!o.date||o.date>=lim)).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9'))}
 async function saveFile(name,data,type){const dl=await (window.claude?.use?.('downloads')??null);
   if(!dl){toast(t('noDownload'));return false}
   try{await dl.save({filename:name,data:new Blob([data],{type})});toast(t('saved')+' '+name);return true}catch(e){toast(e.code==='declined'?t('declined'):t('saveFail')+(e.message||e.code));return false}}
@@ -730,7 +732,7 @@ function vRecipe(m){const r=V.draft;r.status=rst(r);const h=history(r);
 
 /* ---------- purchase receipts via AI ---------- */
 let RC=null;
-function receiptHtml(){const os=list('orders').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+function receiptHtml(){const os=buyOrders();
   if(!RC||(!RC.busy&&!RC.data))return '<div class="panel" style="margin-bottom:12px"><div class="row"><b>'+esc(t('scanReceipt'))+'</b><span class="sp"></span><button class="btn pri" id="rcPick">'+esc(t('pick'))+'</button></div><p class="mute" style="margin:6px 0 0">'+esc(t('receiptHint'))+'</p>'+(RC&&RC.err?'<p style="color:var(--chili)">'+esc(RC.err)+'</p>':'')+'</div>';
   if(RC.busy)return '<div class="panel" style="margin-bottom:12px"><b>'+esc(t('aiBusy'))+'</b></div>';
   const d=RC.data;return '<div class="panel" style="margin-bottom:12px" id="rcBox"><div class="row"><b>'+esc(t('receiptReview'))+'</b><span class="sp"></span><button class="btn sm" id="rcX">'+esc(t('cancel'))+'</button></div>'+
@@ -752,7 +754,7 @@ function wireReceipt(m){const pick=$('#rcPick');if(pick){let inp=document.create
     RC=null;toast(t('saved')+' '+n);render()}}
 
 /* ---------- purchases ---------- */
-function vBuy(m){const ps=list('purchases').sort((a,b)=>(b.date||'').localeCompare(a.date||''));const ings=list('ingredients').sort((a,b)=>a.name.localeCompare(b.name));const os=list('orders').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+function vBuy(m){const ps=list('purchases').sort((a,b)=>(b.date||'').localeCompare(a.date||''));const ings=list('ingredients').sort((a,b)=>a.name.localeCompare(b.name));const os=buyOrders();
   const mon=todayStr().slice(0,7);const monSum=ps.filter(p=>(p.date||'').startsWith(mon)).reduce((s,p)=>s+(num(p.price)||0),0);
   m.innerHTML='<h2>'+esc(t('buyTitle'))+'</h2><div class="stats"><div class="stat"><b class="num">'+rm(monSum)+'</b><span>'+esc(t('monthBuy'))+'</span></div><div class="stat"><b class="num">'+ps.length+'</b><span>'+esc(t('buyRecs'))+'</span></div><div class="stat"><b class="num">'+ings.length+'</b><span>'+esc(t('ingN'))+'</span></div></div>'+
   receiptHtml()+'<div class="panel"><b>'+esc(t('recordBuy'))+'</b><div class="fgrid" style="margin-top:8px"><label class="f">'+esc(t('date'))+'<input id="pd" type="date" value="'+todayStr()+'"></label><label class="f">'+esc(t('ingredient'))+'<input id="pi" list="ingList2"></label><label class="f">'+esc(t('qty'))+'<input id="pq" type="number" step="any"></label><label class="f">'+esc(t('unit'))+'<select id="pu">'+['kg','g','L','ml','pc'].map(u=>'<option>'+u+'</option>').join('')+'</select></label><label class="f">'+esc(t('amount'))+'<input id="pp" type="number" step="0.01"></label><label class="f">'+esc(t('supplier'))+'<input id="ps"></label><label class="f">'+esc(t('forOrder'))+'<select id="po"><option value="">'+esc(t('stock'))+'</option>'+os.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.no+' '+o.customer)+'</option>').join('')+'</select></label></div><button class="btn pri" id="pAdd" style="margin-top:10px">'+esc(t('saveBuy'))+'</button></div>'+
