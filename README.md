@@ -1,12 +1,17 @@
-# Tasty Catering order system
+# Tasty Catering 订单系统
 
-Single-page web app for a Malaysian catering / buffet business.
+One web app, three ways to run it:
 
-- WhatsApp screenshot → AI order entry (missing details marked TBC, human review before saving)
-- Quotation, Delivery Order, Invoice (split invoices), kitchen sheet, packing checklist — printable A4 in English or Malay
-- On-site checklist with quantity checks, buffet setup equipment calculator
-- Recipes per portion, ingredient estimates, purchase records (receipt photo via AI), cost and profit per order
-- UI in 中文 / English / Bahasa Melayu
+| Folder | Runs on | Data | AI |
+|---|---|---|---|
+| `index.html` | Claude artifact (claude.ai) | Claude artifact database | Viewer's Claude plan |
+| `cloud/` | Cloudflare Pages + Supabase (free tiers) | Shared Supabase database, staff log in | Your API key, kept on the server (Supabase Edge Function) |
+| `standalone/` | Any host or opened as a file | This browser only | Your API key, kept in the browser |
 
-`index.html` is the published page: https://claude.ai/artifact/A5RqAQYgtKbvxyRfzgk1sy
-It runs inside claude.ai (uses the artifact runtime for storage, AI and downloads). Opened as a plain file it runs in local mode: data stays in that browser and AI features are off.
+`index.html` is the source. After changing it, rebuild the other two:
+
+    python3 cloud/build.py
+    python3 standalone/build.py
+
+Setup guide for the shared cloud version (Chinese): [`cloud/README.md`](cloud/README.md).
+Database setup: [`supabase/setup.sql`](supabase/setup.sql). AI proxy: [`supabase/functions/ai/index.ts`](supabase/functions/ai/index.ts).
