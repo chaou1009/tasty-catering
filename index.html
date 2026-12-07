@@ -336,13 +336,15 @@ function totalPacks(o){return num(o.pax)||(o.items||[]).filter(isFood).reduce((s
 function headcount(o){return num(o.pax)||(num(o.tables)&&num(o.paxPerTable)?num(o.tables)*num(o.paxPerTable):null)||totalPacks(o)||null}
 function pmode(o){return ['set','table','item','lump'].includes(o.priceMode)?o.priceMode:num(o.total)?'lump':(o.service==='round_table'&&num(o.pricePerTable))?'table':(o.service&&o.service!=='packed')||(num(o.pax)&&num(o.pricePerPax))?'set':'item'}
 /* priced lines for quotation / invoice */
+/* dish name for a package line: quantity only when it differs from the order's headcount / tables */
+function subName(o,i){const base=o.service==='round_table'&&num(o.tables)?num(o.tables):headcount(o);const q=num(i.qty);return i.name+(q&&q!==base?' ('+i.qty+(i.unit?' '+pu(i.unit):'')+')':'')}
 function priceLines(o,tr){tr=tr||t;const ls=[];const ppp=num(o.pricePerPax);const its=o.items||[];const md=pmode(o);
-  if(md==='table'){const tb=num(o.tables),pt2=num(o.pricePerTable);ls.push({desc:(o.event||tr('P_menuPkg'))+(num(o.paxPerTable)?' ('+o.paxPerTable+' pax / '+pu('table')+')':''),sub:its.filter(i=>!num(i.unitPrice)).map(i=>i.name).join(', '),qty:tb,unit:pu(tb===1?'table':'tables'),price:pt2,amount:tb&&pt2?tb*pt2:null,grp:'1'});
+  if(md==='table'){const tb=num(o.tables),pt2=num(o.pricePerTable);ls.push({desc:(o.event||tr('P_menuPkg'))+(num(o.paxPerTable)?' ('+o.paxPerTable+' pax / '+pu('table')+')':''),sub:its.filter(i=>!num(i.unitPrice)).map(i=>subName(o,i)).join(', '),qty:tb,unit:pu(tb===1?'table':'tables'),price:pt2,amount:tb&&pt2?tb*pt2:null,grp:'1'});
     its.forEach(i=>{const up=num(i.unitPrice);if(!up)return;const q=num(i.qty);ls.push({desc:i.name,sub:i.note||'',qty:q,unit:pu(i.unit),price:up,amount:q!=null?up*q:null,grp:String(i.inv||'1')})})}
-  else if(md==='lump'){ls.push({desc:o.event||tr('P_menuPkg'),sub:its.map(i=>i.name+(num(i.qty)?' ('+i.qty+' '+pu(i.unit)+')':'')).join(', '),qty:1,unit:'',price:num(o.total),amount:num(o.total),grp:'1'});}
+  else if(md==='lump'){ls.push({desc:o.event||tr('P_menuPkg'),sub:its.map(i=>subName(o,i)).join(', '),qty:1,unit:'',price:num(o.total),amount:num(o.total),grp:'1'});}
   else{
     const pkg=md==='set';
-    if(pkg){const hc=headcount(o);ls.push({desc:(o.event||tr('P_menuPkg'))+(num(o.tables)?' ('+o.tables+' '+tr('tables')+(num(o.paxPerTable)?' × '+o.paxPerTable+' pax':'')+')':''),sub:its.filter(i=>!num(i.unitPrice)).map(i=>i.name).join(', '),qty:hc,unit:o.service==='packed'?'set':'pax',price:ppp,amount:hc&&ppp?hc*ppp:null,grp:'1'})}
+    if(pkg){const hc=headcount(o);ls.push({desc:(o.event||tr('P_menuPkg'))+(num(o.tables)?' ('+o.tables+' '+tr('tables')+(num(o.paxPerTable)?' × '+o.paxPerTable+' pax':'')+')':''),sub:its.filter(i=>!num(i.unitPrice)).map(i=>subName(o,i)).join(', '),qty:hc,unit:o.service==='packed'?'set':'pax',price:ppp,amount:hc&&ppp?hc*ppp:null,grp:'1'})}
     its.forEach(i=>{const up=num(i.unitPrice);if(pkg&&!up)return;const price=up??(isFood(i)&&ppp?ppp:null);const q=num(i.qty);
       ls.push({desc:i.name,sub:i.note||'',qty:q,unit:pu(i.unit),price,amount:price!=null&&q!=null?price*q:null,grp:String(i.inv||'1')})})}
   if(num(o.deliveryFee))ls.push({desc:tr('delivery').replace(/ ?RM$/,''),sub:'',qty:1,unit:'',price:num(o.deliveryFee),amount:num(o.deliveryFee),grp:'1'});
