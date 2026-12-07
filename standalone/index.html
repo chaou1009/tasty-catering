@@ -572,6 +572,9 @@ async function exportPdf(name,el){if(!el)return;toast(t('pdfBusy'));
       const {jsPDF}=window.jspdf;const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});const pw=210,ph=297,top2=14;const k=cv.width/cl.offsetWidth,mm=cv.width/pw;
       const t0=cl.getBoundingClientRect().top;const cuts=[...cl.querySelectorAll('tr,.box,.lbl,.sigs,.hd,p,li,table')].map(e=>Math.round((e.getBoundingClientRect().bottom-t0)*k)).sort((a,b)=>a-b);
       let lastInk=cv.height;{const g=cv.getContext('2d');const d=g.getImageData(0,0,cv.width,cv.height).data;scan:for(let yy=cv.height-1;yy>0;yy--){for(let xx=0;xx<cv.width;xx+=4){const i=(yy*cv.width+xx)*4;if(d[i]<235||d[i+1]<235||d[i+2]<235){lastInk=yy+1;break scan}}}}
+      /* only a little over one A4 page: shrink to fit on one page instead of spilling a few lines onto page 2 */
+      const cap1=Math.floor(ph*mm);if(lastInk>cap1&&lastInk<=cap1*1.3){const c=document.createElement('canvas');c.width=cv.width;c.height=lastInk;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(cv,0,0,cv.width,lastInk,0,0,cv.width,lastInk);
+        const f=cap1/lastInk,w=pw*f;pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',(pw-w)/2,0,w,ph);await saveFile(name+'.pdf',pdf.output('arraybuffer'),'application/pdf');return}
       for(let y=0,n=0;y<lastInk-2;n++){const cap=Math.floor((ph-(n?top2+10:0))*mm);let end=Math.min(y+cap,cv.height);if(end<lastInk){const c2=cuts.filter(c=>c>y+cap*0.5&&c<=y+cap);if(c2.length)end=c2[c2.length-1]}
         const h=end-y;const c=document.createElement('canvas');c.width=cv.width;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,h);g.drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);
         if(n)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',0,n?top2:0,pw,h/mm);y=end}
