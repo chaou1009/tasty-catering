@@ -69,6 +69,17 @@
    - `AI_KEY` = 你的 API Key
    - `AI_MODEL` = 可以不填，用预设模型。以后 AI 公司改了模型名称，再填新名称。
 
+## 订单自动进 Google 日历（可选）
+
+1. Supabase 左边 **Edge Functions** → **Deploy a new function** → **Via Editor**：
+   - 名字填 `calendar`
+   - 把 GitHub 里 `supabase/functions/calendar/index.ts` 的全部内容贴进去 → **Deploy**
+   - 部署好后进这个 function 的 **Details**，把 **Verify JWT** 关掉（Google 日历不能登入，靠链接里的密码保护）→ Save。
+2. 打开订单系统 → **设置** → 「日历订阅」→ **生成订阅链接** → **复制**。
+3. 电脑打开 Google 日历 → 左边「其他日历」旁的 **＋** → **通过网址添加** → 贴上链接 → **添加日历**。
+   - 新增或修改的订单会自动出现。Google 每隔几个小时才更新一次（由 Google 决定），急的订单可以手动加。
+   - 员工用同一条链接订阅即可（日历里没有价格）。不要公开分享这条链接；要作废就按「换新链接」。
+
 ## 第 4 步：把资料库地址填进网页
 
 1. Supabase 左边 **Project Settings** → **API**（或 Data API），找到：
