@@ -259,6 +259,8 @@ if(window.TASTY_STANDALONE)L.noAI=L.noAIsa;
 let LANG=1;try{const v=localStorage.getItem('tasty-lang');if(v!=null)LANG=+v;else LANG=0}catch(e){LANG=0}
 const t=(k,p)=>{let s=(L[k]||[k,k,k])[LANG]||(L[k]||[])[1]||k;if(p)Object.entries(p).forEach(([a,b])=>s=s.replace('{'+a+'}',b));return s};
 let PL=1;/* print language index: 1 en, 2 ms */
+const UNITMAP={'份':['pack','pek'],'包':['pack','pek'],'盒':['box','kotak'],'箱':['box','kotak'],'个':['pc','biji'],'粒':['pc','biji'],'件':['pc','keping'],'片':['pc','keping'],'只':['pc','ekor'],'条':['pc','ekor'],'壶':['jug','jag'],'瓶':['bottle','botol'],'杯':['cup','cawan'],'碗':['bowl','mangkuk'],'盘':['tray','dulang'],'桌':['table','meja'],'人':['pax','pax'],'位':['pax','pax'],'种':['types','jenis'],'公斤':['kg','kg'],'斤':['kati','kati'],'桶':['pail','baldi']};
+const pu=u=>{u=String(u||'').trim();const m=UNITMAP[u];return m?m[PL===2?1:0]:u};
 const pt=(k,p)=>{let s=(L[k]||[k,k,k])[PL]||(L[k]||[])[1]||k;if(p)Object.entries(p).forEach(([a,b])=>s=s.replace('{'+a+'}',b));return s};
 
 /* ---------- helpers ---------- */
@@ -335,7 +337,7 @@ function priceLines(o,tr){tr=tr||t;const ls=[];const ppp=num(o.pricePerPax);cons
     const pkg=o.service&&o.service!=='packed';
     if(pkg){const hc=headcount(o);ls.push({desc:(o.event||tr('P_menuPkg'))+(num(o.tables)?' ('+o.tables+' '+tr('tables')+(num(o.paxPerTable)?' × '+o.paxPerTable+' pax':'')+')':''),sub:its.filter(i=>!num(i.unitPrice)).map(i=>i.name).join(', '),qty:hc,unit:'pax',price:ppp,amount:hc&&ppp?hc*ppp:null,grp:'1'})}
     its.forEach(i=>{const up=num(i.unitPrice);if(pkg&&!up)return;const price=up??(isFood(i)&&ppp?ppp:null);const q=num(i.qty);
-      ls.push({desc:i.name,sub:i.note||'',qty:q,unit:i.unit||'',price,amount:price!=null&&q!=null?price*q:null,grp:String(i.inv||'1')})})}
+      ls.push({desc:i.name,sub:i.note||'',qty:q,unit:pu(i.unit),price,amount:price!=null&&q!=null?price*q:null,grp:String(i.inv||'1')})})}
   if(num(o.deliveryFee))ls.push({desc:tr('delivery').replace(/ ?RM$/,''),sub:'',qty:1,unit:'',price:num(o.deliveryFee),amount:num(o.deliveryFee),grp:'1'});
   return ls}
 function revenue(o){const ls=priceLines(o);if(!ls.length)return null;const s=ls.reduce((a,l)=>a+(l.amount||0),0);return s||null}
@@ -356,8 +358,8 @@ function blankOrder(){return{id:uid(),no:'',status:'Pending',customer:'',contact
 function deriveRows(o){const st=set(),rows=[],packs=totalPacks(o),hc=headcount(o)||0,rt=o.service==='round_table',tb=num(o.tables)||0,its=o.items||[];
   const add=(key,cat,name,req,unit,child)=>{if(req>0)rows.push({key,cat,name,req:Math.ceil(req),unit:unit||'',child})};
   its.forEach((i,k)=>{const q=num(i.qty);
-    if(rt&&isFood(i))add('food'+k,'cat_food',{x:i.name},q||tb,q?(i.unit||''):'tables',o.childPortion);
-    else add('food'+k,i.kind==='drink'?'cat_drink':'cat_food',{x:i.name},q||hc,q?(i.unit||'packs'):'pax',o.childPortion&&isFood(i))});
+    if(rt&&isFood(i))add('food'+k,'cat_food',{x:i.name},q||tb,q?pu(i.unit):'tables',o.childPortion);
+    else add('food'+k,i.kind==='drink'?'cat_drink':'cat_food',{x:i.name},q||hc,q?(pu(i.unit)||'packs'):'pax',o.childPortion&&isFood(i))});
   const per=o.service==='packed'?packs:hc;
   if(o.service==='packed')add('pkg','cat_pkg',o.packaging?{x:o.packaging}:{k:'c_box'},packs,'pcs');
   (o.cutlery||[]).forEach(c=>add('cut_'+c,'cat_cut',{k:c},per,'pcs'));
@@ -459,12 +461,12 @@ function docInvoice(o,grp){const s=set(),gs=invGroups(o);grp=grp||gs[0];const ls
   textSec(pt('P_remarks'),o.invoiceNotes&&gs.length<2?o.invoiceNotes:'')+textSec(pt('P_terms'),tm&&tm.text)+textSec(pt('P_payment'),s.bank)+sigOne(o,pt('P_authorised'))+'<div class="foot">'+esc(pt('P_thanks'))+' '+esc(pt('P_computer'))+'</div></div>'}
 function docDO(o){const hc=headcount(o);const its=(o.items||[]).filter(i=>i.kind!=='other');
   return '<div class="paper">'+head(o,pt('P_do'),docNo(o,'DO'),pt('date'),fmtD(o.date||todayStr(),PL).replace(/ \(.*/,''),'<div><b>'+esc(pt('time'))+'</b> '+PV(o.time,fmtT(o.time))+'</div>')+draftNote(o)+partyBlock(o,pt('P_deliverTo'))+
-  '<table><thead><tr><th style="width:32px">#</th><th>'+esc(pt('P_desc'))+'</th><th class="n">'+esc(pt('qty'))+'</th><th style="width:56px;text-align:center">✓</th></tr></thead><tbody>'+its.map((i,k)=>'<tr><td>'+(k+1)+'</td><td><b>'+esc(i.name)+'</b>'+(o.childPortion&&isFood(i)?'<br><span class="small">'+esc(pt('child'))+'</span>':'')+'</td><td class="n">'+(num(i.qty)?esc(i.qty)+' '+esc(i.unit||''):o.service==='round_table'&&isFood(i)?esc(o.tables||'?')+' '+esc(pt('tables')):hc?hc+' pax':TB())+'</td><td style="text-align:center"><span class="tick"></span></td></tr>').join('')+'</tbody></table>'+
+  '<table><thead><tr><th style="width:32px">#</th><th>'+esc(pt('P_desc'))+'</th><th class="n">'+esc(pt('qty'))+'</th><th style="width:56px;text-align:center">✓</th></tr></thead><tbody>'+its.map((i,k)=>'<tr><td>'+(k+1)+'</td><td><b>'+esc(i.name)+'</b>'+(o.childPortion&&isFood(i)?'<br><span class="small">'+esc(pt('child'))+'</span>':'')+'</td><td class="n">'+(num(i.qty)?esc(i.qty)+' '+esc(pu(i.unit)):o.service==='round_table'&&isFood(i)?esc(o.tables||'?')+' '+esc(pt('tables')):hc?hc+' pax':TB())+'</td><td style="text-align:center"><span class="tick"></span></td></tr>').join('')+'</tbody></table>'+
   sigMany([pt('P_deliveredBy'),pt('P_receivedBy')])+'<div class="foot">'+esc(pt('P_computer'))+'</div></div>'}
 function docKitchen(o){const c=calc(o),hc=headcount(o),m=missing(o);const sup=deriveRows(o).filter(r=>['cat_pkg','cat_cut','cat_always'].includes(r.cat));const hasNote=(o.items||[]).some(i=>i.note);const r=reqList(o,pt);
   return '<div class="paper">'+head(o,pt('P_kitchen'),o.no||'DRAFT',pt('P_eventDate'),fmtD(o.date,PL)||pt('tbc'),'<div><b>'+esc(pt('time'))+'</b> '+PV(o.time,fmtT(o.time))+'</div>')+
   partyBlock(o,pt('customer'))+(o.childPortion?'<div class="box">'+esc(pt('child')).toUpperCase()+'</div>':'')+
-  '<table><thead><tr><th style="width:32px">#</th><th>'+esc(pt('menu'))+'</th><th class="n">'+esc(pt('qty'))+'</th>'+(hasNote?'<th>'+esc(pt('note'))+'</th>':'')+'</tr></thead><tbody>'+(o.items||[]).map((i,k)=>'<tr><td>'+(k+1)+'</td><td><b>'+esc(i.name)+'</b></td><td class="n">'+(num(i.qty)?esc(i.qty)+' '+esc(i.unit||''):o.service==='round_table'?esc(o.tables||'?')+' '+esc(pt('tables')):hc?hc+' pax':TB())+'</td>'+(hasNote?'<td>'+esc(i.note||'')+'</td>':'')+'</tr>').join('')+'</tbody></table>'+
+  '<table><thead><tr><th style="width:32px">#</th><th>'+esc(pt('menu'))+'</th><th class="n">'+esc(pt('qty'))+'</th>'+(hasNote?'<th>'+esc(pt('note'))+'</th>':'')+'</tr></thead><tbody>'+(o.items||[]).map((i,k)=>'<tr><td>'+(k+1)+'</td><td><b>'+esc(i.name)+'</b></td><td class="n">'+(num(i.qty)?esc(i.qty)+' '+esc(pu(i.unit)):o.service==='round_table'?esc(o.tables||'?')+' '+esc(pt('tables')):hc?hc+' pax':TB())+'</td>'+(hasNote?'<td>'+esc(i.note||'')+'</td>':'')+'</tr>').join('')+'</tbody></table>'+
   (r.length?'<div class="box"><div class="lbl">'+esc(pt('reqs'))+'</div><ul>'+r.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>':'')+
   '<div class="lbl" style="margin-top:6px">'+esc(pt('P_ingredients'))+'</div><table class="write"><thead><tr><th>'+esc(pt('ingredient'))+'</th><th class="n" style="width:26%">'+esc(pt('P_estimate'))+'</th><th style="width:30%">'+esc(pt('P_actualPrep'))+'</th></tr></thead><tbody>'+c.lines.map(l=>'<tr><td>'+esc(l.ing)+'</td><td class="n">'+showQ(l.q,l.unit)+'</td><td></td></tr>').join('')+'<tr><td colspan="3" class="small"><b>'+esc(pt('P_extraIng'))+'</b></td></tr>'+'<tr><td></td><td></td><td></td></tr>'.repeat(Math.max(4,8-c.lines.length))+'</tbody></table>'+
   (sup.length?'<div class="lbl" style="margin-top:6px">'+esc(pt('P_supplies'))+'</div><table class="write"><thead><tr><th>'+esc(pt('item'))+'</th><th class="n" style="width:18%">'+esc(pt('need'))+'</th><th style="width:18%">'+esc(pt('P_inStock'))+'</th><th style="width:18%">'+esc(pt('P_toBuy'))+'</th></tr></thead><tbody>'+sup.map(r=>'<tr><td>'+esc(rowName(r,pt))+'</td><td class="n"><b>'+r.req+'</b> '+esc(r.unit)+'</td><td></td><td></td></tr>').join('')+'</tbody></table>':'')+
