@@ -592,7 +592,7 @@ function render(){document.documentElement.lang=['zh','en','ms'][LANG];
   document.querySelectorAll('#langsw button').forEach(b=>b.classList.toggle('on',+b.dataset.l===LANG));
   document.querySelectorAll('#tabs button').forEach(b=>{b.textContent=t('tab_'+b.dataset.v);b.classList.toggle('on',b.dataset.v===V.v||(V.v.startsWith('order')&&b.dataset.v==='home')||(V.v==='recipe'&&b.dataset.v==='recipes'))});
   $('#mode').textContent=(mode==='db'?t('modeDb'):t('modeLocal'))+(ADM()?'':' · '+t('staffRole'));
-  if(!ADM()){document.querySelectorAll('#tabs button').forEach(b=>b.hidden=!['home','buy','settings'].includes(b.dataset.v));if(!['home','order','buy','settings'].includes(V.v))V.v='home'}
+  document.querySelectorAll('#tabs button').forEach(b=>b.hidden=!ADM()&&!['home','buy','settings'].includes(b.dataset.v));if(!ADM()&&!['home','order','buy','settings'].includes(V.v))V.v='home';
   ({home:vHome,import:vImport,order:vOrder,orderedit:vOrderEdit,recipes:vRecipes,recipe:vRecipe,buy:vBuy,report:vReport,settings:vSettings}[V.v]||vHome)($('#main'))}
 const dateBlock=s=>{const d=parseD(s);return '<div class="dblock">'+(d?'<div class="d">'+d.getDate()+'</div><div class="m">'+(LANG===0?(d.getMonth()+1)+'月':['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()])+'</div><div class="m">'+(LANG===0?'周':'')+WD[LANG][d.getDay()]+'</div>':'<div class="d">?</div><div class="m">'+esc(t('tbc'))+'</div>')+'</div>'};
 const qtyText=o=>o.service==='packed'?totalPacks(o)+' '+t('packs'):(headcount(o)||'?')+' '+t('pax');
