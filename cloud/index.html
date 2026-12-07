@@ -55,7 +55,7 @@
   const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const u=String(r.result);res({mime:u.slice(5,u.indexOf(';')),data:u.slice(u.indexOf(',')+1)})};r.onerror=rej;r.readAsDataURL(b)});
   const parse=txt=>{txt=String(txt||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');try{return JSON.parse(txt)}catch(e){}
     const i=txt.search(/[\[{]/),j=Math.max(txt.lastIndexOf('}'),txt.lastIndexOf(']'));if(i>=0&&j>i)return JSON.parse(txt.slice(i,j+1));throw new Error('AI did not return JSON')};
-  const sample={json:async(prompt,opt)=>{const images=await Promise.all(((opt&&opt.images)||[]).map(async b=>toB64(await shrink(b))));
+  const sample={limits:async()=>({images:true}),json:async(prompt,opt)=>{const images=await Promise.all(((opt&&opt.images)||[]).map(async b=>toB64(await shrink(b))));
     const {data,error}=await sb.functions.invoke('ai',{body:{prompt,images}});
     if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}
     if(data&&data.error)throw new Error(data.error);return parse(data&&data.text)}};

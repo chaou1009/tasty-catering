@@ -37,5 +37,5 @@ window.TASTY_STANDALONE=true;
   const json=async(prompt,opt)=>parse(await call(prompt,(opt&&opt.images)||[]));
   window.tastyAI={providers,get,set,json};
   const downloads={save:async({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const el=document.createElement('a');el.href=u;el.download=filename;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
-  window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?(get().key?{json}:null):null};
+  window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?(get().key?{json,limits:async()=>({images:true})}:null):null};
 })();
