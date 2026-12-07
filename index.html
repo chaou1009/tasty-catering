@@ -179,7 +179,7 @@ contact:['联系人 / 电话','Contact','Hubungan'],event:['活动','Event','Aca
 paxTotal:['总人数','Total pax','Jumlah pax'],priceMode:['计价方式','Pricing','Cara harga'],pm_:['自动','Auto','Auto'],pm_set:['配套：每人/每份价格 × 人数','Set: price per pax × pax','Set: harga seorang × pax'],pm_item:['逐项：每项数量 × 单价','Per item: qty × unit price','Ikut item: kuantiti × harga'],pm_lump:['一口价：固定总价','Lump sum: fixed total','Harga pukal: jumlah tetap'],pmHint:['按桌：报价单印「配套 × 桌数」，用每桌价格。配套：报价单只印一行「配套 × 人数」，菜单列在下面，不逐项算钱（某项另外收钱就在菜单填它的单价）。逐项：每项各自 数量 × 单价。一口价：只印固定总价。','Per table: one line “package × tables” at the price per table. Set: one line “package × pax”, dishes listed underneath (give a dish a unit price only if it is charged extra). Per item: each line qty × unit price. Lump sum: fixed total only.','Ikut meja: satu baris “pakej × meja”. Set: satu baris “pakej × pax”, menu disenaraikan di bawah (isi harga item hanya jika dicaj berasingan). Ikut item: setiap baris kuantiti × harga. Harga pukal: jumlah tetap sahaja.'],tablesN:['桌数','Tables','Meja'],perTable:['每桌人数','Pax per table','Pax semeja'],ppp:['每人 / 每份价格 RM','Price per pax / pack RM','Harga se pax / pek RM'],ppt:['每桌价格 RM','Price per table RM','Harga se meja RM'],pm_table:['按桌：每桌价格 × 桌数','Per table: price per table × tables','Ikut meja: harga se meja × meja'],total:['固定总价 RM（如有）','Fixed total RM (if any)','Jumlah tetap RM (jika ada)'],deposit:['订金 RM','Deposit RM','Deposit RM'],delivery:['运费 RM','Delivery fee RM','Caj penghantaran RM'],
 menu:['菜单','Menu','Menu'],itemName:['菜名（原文）','Item (original)','Item (asal)'],zhName:['中文','Chinese','Cina'],kind:['类别','Type','Jenis'],qty:['数量','Qty','Kuantiti'],unit:['单位','Unit','Unit'],unitPrice:['单价 RM','Unit price RM','Harga seunit RM'],invNo:['发票','Invoice','Invois'],note:['备注','Note','Nota'],
 addItem:['+ 加一项','+ Add item','+ Tambah item'],del:['删','Delete','Padam'],food:['食物','Food','Makanan'],drink:['饮料','Drink','Minuman'],other:['其他','Other','Lain-lain'],
-reqs:['要求','Requirements','Keperluan'],packaging:['包装','Packaging','Pembungkusan'],cutlery:['餐具','Cutlery','Kutleri'],cutGen:['需要餐具（未细分）','Cutlery (type not stated)','Kutleri (jenis tidak dinyatakan)'],
+reqs:['要求','Requirements','Keperluan'],packaging:['包装','Packaging','Pembungkusan'],cutlery:['餐具','Cutlery','Kutleri'],cutGen:['需要餐具（未细分）','Cutlery (type not stated)','Kutleri (jenis tidak dinyatakan)'],cutType:['餐具类型','Cutlery type','Jenis kutleri'],ct_:['不需要 / 没提','None / not mentioned','Tiada'],ct_disposable:['一次性餐具','Disposable','Pakai buang'],ct_reusable:['餐厅餐具（可重复使用）','Reusable tableware','Boleh guna semula'],ct_tbc:['需要，类型待确认','Needed, type TBC','Perlu, jenis belum disahkan'],rq_cutDisp:['提供一次性餐具{x}','Provide disposable cutlery{x}','Sediakan kutleri pakai buang{x}'],rq_cutReuse:['提供餐厅餐具（可重复使用）{x}','Provide reusable tableware{x}','Sediakan pinggan mangkuk boleh guna semula{x}'],cutDispRow:['一次性餐具（套）','Disposable cutlery (sets)','Kutleri pakai buang (set)'],cutReuseRow:['餐厅餐具（套）','Reusable tableware (sets)','Pinggan mangkuk guna semula (set)'],wa_menu:['菜单','Menu','Hidangan'],wa_price:['价格','Price','Harga'],
 tableCloth:['桌布','Table cloth','Alas meja'],child:['儿童份量','Children’s portion','Porsi kanak-kanak'],invNotes:['发票要求','Invoice notes','Nota invois'],notes:['其他要求 / 备注','Other notes','Nota lain'],aiFlags:['AI 提醒','AI notes','Nota AI'],rawText:['截图原文','Original message','Mesej asal'],
 tbc:['待确认','TBC','Belum disahkan'],complete:['资料完整','All details complete','Maklumat lengkap'],toConfirm:['待确认：','To confirm: ','Perlu disahkan: '],
 newOrder:['新建订单','New order','Pesanan baru'],editOrder:['编辑订单','Edit order','Sunting pesanan'],cancel:['取消','Cancel','Batal'],save:['保存','Save','Simpan'],saved:['已保存','Saved','Disimpan'],
@@ -284,6 +284,7 @@ const STATUSES=['Pending','Confirmed','Preparing','Ready','Dispatched','Complete
 const SERVICES=['packed','round_table','buffet','other'];
 const CUTS=['spoon','fork','chopsticks','knife','straw'];
 /* cutlery choices: built-in keys (translated) or the owner's own names, editable in Settings */
+const ctype=o=>['disposable','reusable','tbc'].includes(o.cutleryType)?o.cutleryType:o.cutleryGeneral&&o.cutleryType!==''?'tbc':'';
 const cutList=()=>{const c=set().cutleryList;return Array.isArray(c)?c:CUTS};
 const RST={'示范':'demo','草稿':'draft','AI估算':'ai','已确认':'ok'};
 
@@ -360,7 +361,7 @@ function missing(o){const m=[];
   return m}
 function nextNo(){const y=new Date().getFullYear();let mx=0;list('orders').forEach(o=>{const m=/^ORD-(\d{4})-(\d+)/.exec(o.no||'');if(m&&+m[1]===y)mx=Math.max(mx,+m[2])});return 'ORD-'+y+'-'+String(mx+1).padStart(3,'0')}
 const docNo=(o,p)=>(o.no||'ORD-DRAFT').replace(/^ORD/,p);
-function blankOrder(){return{id:uid(),no:'',status:'Pending',customer:'',contact:'',event:'',venue:'',date:'',time:'',service:'',pax:'',tables:'',paxPerTable:'',pricePerPax:'',pricePerTable:'',priceMode:'',total:'',deposit:'',depositPaid:false,discount:'',discountType:'pct',deliveryFee:'',items:[],packaging:'',cutlery:[],cutleryGeneral:false,tableCloth:false,childPortion:false,invoiceNotes:'',notes:'',rawText:'',flags:[],check:{rows:{},extra:[]},actual:{},expenses:[]}}
+function blankOrder(){return{id:uid(),no:'',status:'Pending',customer:'',contact:'',event:'',venue:'',date:'',time:'',service:'',pax:'',tables:'',paxPerTable:'',pricePerPax:'',pricePerTable:'',priceMode:'',total:'',deposit:'',depositPaid:false,discount:'',discountType:'pct',deliveryFee:'',items:[],packaging:'',cutlery:[],cutleryGeneral:false,cutleryType:'',tableCloth:false,childPortion:false,invoiceNotes:'',notes:'',rawText:'',flags:[],check:{rows:{},extra:[]},actual:{},expenses:[]}}
 
 /* checklist derivation: name is {k:key} (translated) or {x:text} (as typed) */
 function deriveRows(o){const st=set(),rows=[],packs=totalPacks(o),hc=headcount(o)||0,rt=o.service==='round_table',tb=num(o.tables)||0,its=o.items||[];
@@ -372,11 +373,11 @@ function deriveRows(o){const st=set(),rows=[],packs=totalPacks(o),hc=headcount(o
   if(o.service==='packed')add('pkg','cat_pkg',o.packaging?{x:o.packaging}:{k:'c_box'},packs,'pcs');
   (o.cutlery||[]).forEach(c=>add('cut_'+c,'cat_cut',{k:c},per,'pcs'));
   if(rt){const dishes=its.filter(i=>i.kind==='food'&&!/steam(ed)? rice|nasi putih|白饭/i.test(i.name)).length;
-    if(o.cutleryGeneral||(o.cutlery||[]).length){add('rt_bowl','cat_cut',{k:'bowl'},hc,'pcs');add('rt_spoon','cat_cut',{k:'spoon'},hc,'pcs');add('rt_chop','cat_cut',{k:'chopsticks'},hc,'pairs');add('rt_fork','cat_cut',{k:'fork'},hc,'pcs')}
+    if(ctype(o)||(o.cutlery||[]).length){add('rt_bowl','cat_cut',{k:'bowl'},hc,'pcs');add('rt_spoon','cat_cut',{k:'spoon'},hc,'pcs');add('rt_chop','cat_cut',{k:'chopsticks'},hc,'pairs');add('rt_fork','cat_cut',{k:'fork'},hc,'pcs')}
     if(its.some(i=>/soup|\bsup\b|汤/i.test(i.name)))add('rt_soupbowl','cat_cut',{k:'soupbowl'},hc,'pcs');
     if(its.some(i=>i.kind==='drink'))add('rt_cup','cat_cut',{k:'cup'},hc,'pcs');
     add('rt_plate','cat_equip',{k:'plate'},dishes*tb,'pcs');add('rt_serve','cat_equip',{k:'serve'},dishes*tb,'pcs')}
-  else if(o.cutleryGeneral&&!(o.cutlery||[]).length)add('cut_gen','cat_cut',{k:'cutGenRow'},per,'sets');
+  else if(ctype(o)&&!(o.cutlery||[]).length)add('cut_gen','cat_cut',{k:{disposable:'cutDispRow',reusable:'cutReuseRow'}[ctype(o)]||'cutGenRow'},per,'sets');
   if(o.tableCloth&&!(o.setup&&(o.setupRows||[]).some(r=>/table cloth|alas/i.test(r.name))))add('cloth','cat_equip',{k:'cloth'},tb||1,'pcs');
   if(o.setup)(o.setupRows||[]).forEach((r,k)=>add('su'+k+'_'+norm(r.name).replace(/ /g,'_'),'cat_setup',{x:r.name},num(r.qty)||0,''));
   if(o.childPortion)add('child','cat_confirm',{k:'childOk'},1,'');
@@ -438,7 +439,9 @@ const reqList=(o,tr)=>{const r=[];const zh=tr===t&&LANG===0;const lc=x=>zh?x:x.t
   if(o.service==='packed')r.push(sentence(tr('rq_pack',{x:o.packaging||tr('tbc')})));
   if(o.childPortion)r.push(sentence(tr('rq_child')));
   const cl=(o.cutlery||[]).map(c=>lc(tr(c)));
-  if(cl.length)r.push(sentence(tr('rq_cut',{x:joinAnd(cl,tr)})));else if(o.cutleryGeneral)r.push(sentence(tr('rq_cutgen')));
+  const ct=ctype(o),lst=cl.length?(zh?'：':': ')+joinAnd(cl,tr):'';
+  if(ct==='disposable')r.push(sentence(tr('rq_cutDisp',{x:lst})));else if(ct==='reusable')r.push(sentence(tr('rq_cutReuse',{x:lst})));
+  else if(cl.length)r.push(sentence(tr('rq_cut',{x:joinAnd(cl,tr)})));else if(ct==='tbc')r.push(sentence(tr('rq_cutgen')));
   if(o.tableCloth)r.push(sentence(tr('rq_cloth')));if(o.setup)r.push(sentence(tr('rq_setup')));
   if(o.notes)String(o.notes).split(/\n+/).forEach(x=>{if(x.trim())r.push(sentence(x))});return r};
 
@@ -491,8 +494,17 @@ function docPack(o){const rows=deriveRows(o);const cats=[...new Set(rows.map(r=>
   (o.childPortion?'<div class="box">'+esc(pt('child')).toUpperCase()+'</div>':'')+
   cats.map(cat=>'<div class="lbl">'+esc(pt(cat))+'</div><table><thead><tr><th>'+esc(pt('item'))+'</th><th class="n" style="width:100px">'+esc(pt('need'))+'</th><th class="n" style="width:90px">'+esc(pt('packedPh'))+'</th><th style="width:40px;text-align:center">✓</th></tr></thead><tbody>'+rows.filter(r=>r.cat===cat).map(r=>'<tr><td>'+esc(rowName(r,pt))+'</td><td class="n"><b>'+r.req+'</b> '+esc(r.unit)+'</td><td class="n"></td><td style="text-align:center"><span class="tick"></span></td></tr>').join('')+'</tbody></table>').join('')+
   sigMany([pt('prepBy'),pt('chkBy'),pt('P_dispatchTime')])+'</div>'}
-function staffText(o){const r=reqList(o,pt);return ['*'+(o.no||'')+' '+(o.customer||pt('tbc'))+'*',(o.event?o.event+'\n':'')+pt('date')+': '+(fmtD(o.date,PL)||pt('tbc'))+' '+(fmtT(o.time)||''),pt('venue')+': '+(o.venue||pt('tbc')),'',
-  ...(o.items||[]).map((i,k)=>(k+1)+'. '+i.name+(num(i.qty)?' x '+i.qty+(i.unit?' '+i.unit:''):'')),'',...r.map(x=>'- '+x)].join('\n').trim()}
+function staffText(o){const r=reqList(o,pt),its=o.items||[],hc=headcount(o),rt=o.service==='round_table'&&num(o.tables);
+  const cnt=rt?o.tables+' '+pt('tables')+(num(o.paxPerTable)?' × '+o.paxPerTable+' pax':''):o.service==='packed'?totalPacks(o)+' '+pt('packs'):hc?hc+' pax':'';
+  const base=rt?num(o.tables):hc;const ln=i=>'• '+i.name+(num(i.qty)&&num(i.qty)!==base?' ('+i.qty+(i.unit?' '+pu(i.unit):'')+')':'');
+  const ls=priceLines(o,pt),out=['*'+(o.no?o.no+' ':'')+(o.customer||pt('tbc'))+'*',[o.event||(o.service?pt('sv_'+o.service):''),cnt].filter(Boolean).join(' · '),
+    '📅 '+(fmtD(o.date,PL)||pt('tbc'))+(o.time?' @ '+fmtT(o.time):''),'📍 '+(o.venue||pt('tbc'))];
+  if(ls.some(l=>l.amount!=null)){let tot=0,tbc=false;out.push('','*'+pt('wa_price')+'*');ls.forEach(l=>{if(l.amount==null)tbc=true;else tot+=l.amount;
+      out.push(l.desc+': '+(l.price!=null&&num(l.qty)>1?'RM'+money(l.price)+' / '+(l.unit||'unit')+' ('+l.qty+' '+(l.unit||'')+' = '+(l.amount!=null?'RM'+money(l.amount):pt('tbc'))+')':l.amount!=null?'RM'+money(l.amount):pt('tbc')))});
+    const d=discOf(o,tot,true);if(d)out.push(pt('P_discount')+': -RM'+money(d));out.push('*'+pt('P_sum')+': '+(tbc?pt('tbc'):'RM'+money(tot-d))+'*')}
+  const priced=new Set(ls.map(l=>l.desc));const grp=k=>its.filter(i=>(k==='food'?isFood(i):i.kind===k)&&!(i.kind==='other'&&num(i.unitPrice)&&priced.has(i.name)));
+  [['food','cat_food'],['drink','cat_drink'],['other','cat_other']].forEach(([k,lb])=>{const g=grp(k);if(g.length)out.push('','*'+pt(lb)+'*',...g.map(ln))});
+  if(r.length)out.push('',...r.map(x=>'• '+x));return out.join('\n').trim()}
 /* calendar reminders: Google Calendar link + .ics (Malaysia UTC+8, no DST) */
 function calStart(o){if(!o.date)return null;const [y,mo,d]=o.date.split('-').map(Number);const [h,mi]=(/^\d{1,2}:\d{2}/.test(o.time||'')?o.time:'09:00').split(':').map(Number);return Date.UTC(y,mo-1,d,h-8,mi)}
 function calTitle(o){return (o.no?o.no+' ':'')+(o.customer||pt('tbc'))}
@@ -591,7 +603,7 @@ function orderForm(o){const mk=new Set(missing(o).map(x=>x[0]));
   '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="addItem">'+esc(t('addItem'))+'</button><button class="btn sm" data-act="autoQty" title="'+esc(t('autoQtyHint'))+'">'+esc(t('autoQty'))+'</button>'+(gs.length>1?'<span class="mute">'+esc(t('invNo'))+': '+gs.length+'</span>':'')+'</div>'+
   '<h3>'+esc(t('price'))+'</h3><label class="f" style="max-width:420px">'+esc(t('priceMode'))+'<select data-f="priceMode">'+['','set','table','item','lump'].map(v=>'<option value="'+v+'"'+((o.priceMode||'')===v?' selected':'')+'>'+esc(t('pm_'+v))+(v?'':' · '+t('pm_'+pmode(o)))+'</option>').join('')+'</select></label><p class="mute" style="margin:4px 0 10px;font-size:13px">'+esc(t('pmHint'))+'</p><div class="fgrid">'+f('pax',t('paxTotal'),'number','inputmode="numeric"')+f('tables',t('tablesN'),'number')+f('paxPerTable',t('perTable'),'number')+f('pricePerPax',t('ppp'),'number','step="0.01"')+f('pricePerTable',t('ppt'),'number','step="0.01"')+f('total',t('total'),'number','step="0.01"')+f('deliveryFee',t('delivery'),'number','step="0.01"')+f('discount',t('discount'),'number','step="0.01"')+'<label class="f">'+esc(t('discType'))+'<select data-f="discountType"><option value="pct"'+(o.discountType!=='rm'?' selected':'')+'>%</option><option value="rm"'+(o.discountType==='rm'?' selected':'')+'>RM</option></select></label>'+f('deposit',t('deposit'),'number','step="0.01"')+'<label class="cb" style="align-self:end;padding-bottom:10px"><input type="checkbox" data-f="depositPaid"'+(depPaid(o)?' checked':'')+'>'+esc(t('depPaid'))+'</label></div><p class="mute" style="margin:4px 0 10px;font-size:13px">'+esc(t('depHint'))+'</p>'+
   '<div class="row"><h3>'+esc(t('reqs'))+'</h3><button class="btn sm" data-act="polish">'+esc(t('polish'))+'</button><span class="mute polishMsg"></span></div><div class="fgrid">'+f('packaging',t('packaging'))+
-  '<div><span class="mute">'+esc(t('cutlery'))+'</span><div class="row" style="gap:12px;margin-top:4px">'+[...new Set([...cutList(),...(o.cutlery||[])])].map(c=>'<label class="cb"><input type="checkbox" data-cut="'+esc(c)+'"'+((o.cutlery||[]).includes(c)?' checked':'')+'>'+esc(t(c))+'</label>').join('')+'<label class="cb"><input type="checkbox" data-f="cutleryGeneral"'+(o.cutleryGeneral?' checked':'')+'>'+esc(t('cutGen'))+'</label></div></div>'+
+  '<div><span class="mute">'+esc(t('cutlery'))+'</span><div class="row" style="gap:12px;margin-top:4px">'+[...new Set([...cutList(),...(o.cutlery||[])])].map(c=>'<label class="cb"><input type="checkbox" data-cut="'+esc(c)+'"'+((o.cutlery||[]).includes(c)?' checked':'')+'>'+esc(t(c))+'</label>').join('')+'</div><label class="f" style="max-width:320px;margin-top:6px">'+esc(t('cutType'))+'<select data-f="cutleryType">'+['','disposable','reusable','tbc'].map(v=>'<option value="'+v+'"'+(ctype(o)===v?' selected':'')+'>'+esc(t('ct_'+v))+'</option>').join('')+'</select></label></div>'+
   '<div class="row" style="gap:14px;align-self:end"><label class="cb"><input type="checkbox" data-f="tableCloth"'+(o.tableCloth?' checked':'')+'>'+esc(t('tableCloth'))+'</label><label class="cb"><input type="checkbox" data-f="childPortion"'+(o.childPortion?' checked':'')+'>'+esc(t('child'))+'</label><label class="cb"><input type="checkbox" data-f="setup"'+(o.setup?' checked':'')+'>'+esc(t('setupNeed'))+'</label></div></div>'+
   '<div style="margin-top:10px"><span class="mute">'+esc(t('extrasL'))+'</span><div class="row" style="gap:14px;margin-top:4px">'+set().extrasRows.filter(x=>x.name).map(x=>'<label class="cb"><input type="checkbox" data-ex="'+esc(x.name)+'"'+(exOn(o,x)?' checked':'')+'>'+esc(x.name)+'</label>').join('')+'</div></div>'+
   '<div class="fgrid" style="margin-top:10px"><label class="f">'+esc(t('invNotes'))+'<textarea data-f="invoiceNotes">'+esc(o.invoiceNotes)+'</textarea></label><label class="f">'+esc(t('notes'))+'<textarea data-f="notes">'+esc(o.notes)+'</textarea></label></div>'+
@@ -735,7 +747,7 @@ If items should go on separate invoices, set "inv" to 1, 2, … per item; otherw
 Reply with JSON only:
 {"orders":[{"customer":string|null,"contact":string|null,"event":string|null,"venue":string|null,"date":"YYYY-MM-DD"|null,"time":"HH:MM"|null,"weekday_text":string|null,"service":"packed"|"round_table"|"buffet"|"other"|null,"pax":number|null,"tables":number|null,"pax_per_table":number|null,"price_per_pax":number|null,"price_per_table":number|null,"total_price":number|null,
 "items":[{"name":"tidied item name, same language","name_zh":"中文","qty":number|null,"unit":string|null,"unit_price":number|null,"kind":"food"|"drink"|"other","inv":number,"note":string|null}],
-"packaging":string|null,"cutlery":[only those explicitly asked, from ${JSON.stringify(cutList())}],"cutlery_general":true if "cutlery" is asked without detail else false,"table_cloth":true|null,"children_portion":true|null,
+"packaging":string|null,"cutlery":[only those explicitly asked, from ${JSON.stringify(cutList())}],"cutlery_general":true if "cutlery" is asked without detail else false,"cutlery_type":"disposable" if disposable/plastic/paper cutlery or tableware is mentioned, "reusable" if normal/restaurant/reusable plates and cutlery are mentioned, else null,"table_cloth":true|null,"children_portion":true|null,
 "invoice_notes":string|null,"special":string|null,"raw_text":"this order's original text verbatim","missing":[string],"flags":[string]}]}`;
 async function runAI(){const sample=await (window.claude?.use?.('sample')??null);if(!sample){IMP.err=t('noAI');render();return}
   IMP.busy=true;IMP.err='';render();
@@ -754,7 +766,7 @@ function autoQty(o){const tb=num(o.tables),hc=headcount(o)||num(o.pax);let n=0;
 function fromAI(x){const o=blankOrder();const S2=v=>v==null?'':String(v);
   Object.assign(o,{customer:S2(x.customer),contact:S2(x.contact),event:S2(x.event),venue:S2(x.venue),date:/^\d{4}-\d\d-\d\d$/.test(x.date||'')?x.date:'',time:/^\d\d?:\d\d$/.test(x.time||'')?x.time.padStart(5,'0'):'',service:SERVICES.includes(x.service)?x.service:'',pax:S2(x.pax),tables:S2(x.tables),paxPerTable:S2(x.pax_per_table),pricePerPax:S2(x.price_per_pax),pricePerTable:S2(x.price_per_table),total:S2(x.total_price),
     items:(x.items||[]).map(i=>({name:S2(i.name),nameZh:S2(i.name_zh),qty:S2(i.qty),unit:S2(i.unit),unitPrice:S2(i.unit_price),kind:['food','drink','other'].includes(i.kind)?i.kind:'food',inv:String(num(i.inv)||1),note:S2(i.note)})),
-    packaging:S2(x.packaging),cutlery:(x.cutlery||[]).map(String).filter(c=>cutList().includes(c)),cutleryGeneral:!!x.cutlery_general,tableCloth:!!x.table_cloth,childPortion:!!x.children_portion,invoiceNotes:S2(x.invoice_notes),notes:S2(x.special),rawText:S2(x.raw_text),flags:(x.flags||[]).map(S2)});
+    packaging:S2(x.packaging),cutlery:(x.cutlery||[]).map(String).filter(c=>cutList().includes(c)),cutleryGeneral:!!x.cutlery_general,cutleryType:['disposable','reusable'].includes(x.cutlery_type)?x.cutlery_type:x.cutlery_general?'tbc':'',tableCloth:!!x.table_cloth,childPortion:!!x.children_portion,invoiceNotes:S2(x.invoice_notes),notes:S2(x.special),rawText:S2(x.raw_text),flags:(x.flags||[]).map(S2)});
   autoQty(o);
   if(!o.pax&&num(o.tables)&&num(o.paxPerTable))o.flags.push(o.tables+' × '+o.paxPerTable+' = '+num(o.tables)*num(o.paxPerTable)+' pax');
   if(x.weekday_text&&o.date){const d=parseD(o.date);const map={sunday:0,monday:1,tuesday:2,wednesday:3,thursday:4,friday:5,saturday:6,ahad:0,isnin:1,selasa:2,rabu:3,khamis:4,jumaat:5,sabtu:6};const w=map[String(x.weekday_text).toLowerCase().replace(/[^a-z]/g,'')];if(w!=null&&d&&d.getDay()!==w)o.flags.push('⚠ '+x.weekday_text+' ≠ '+fmtD(o.date))}
