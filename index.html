@@ -251,7 +251,7 @@ equipSet:['布置设定','Setup settings','Tetapan susun atur'],hotMl:['热饮�
 exName:['物品','Item','Item'],exPer:['数量按','Count per','Kira ikut'],per_pack:['每份','per pack','setiap pek'],per_pax:['每人','per pax','setiap pax'],per_order:['每单固定','per order','setiap pesanan'],per_auto:['按服务（圆桌每桌、自助每单、打包每份）','by service (per table / per order / per pack)','ikut servis (meja / pesanan / pek)'],exOn:['新订单默认勾选','On for new orders','Aktif untuk pesanan baru'],addRow:['+ 加一行','+ Add row','+ Tambah baris'],
 scanReceipt:['拍照 / 上传采购单据，AI 录入','Snap or upload a purchase receipt','Ambil gambar resit pembelian'],receiptHint:['AI 会读出食材、数量和金额，对照您已有的食材名称；新食材会自动加入。保存前可以修改。','AI reads ingredients, quantities and amounts and matches your ingredient names; new ingredients are added. Check before saving.','AI baca bahan, kuantiti dan jumlah serta padankan nama bahan anda; bahan baru ditambah. Semak sebelum simpan.'],
 saveAll:['全部保存','Save all','Simpan semua'],newTag:['新食材','new','baru'],include:['收录','Include','Masukkan'],
-autoQty:['自动填数量/单位','Auto-fill qty / unit','Isi kuantiti / unit'],autoQtyHint:['只填空白的：圆桌 = 桌数（汤 bowl、饮料 jug、其他 plate）；自助餐 = 人数 pax；打包 = 人数 pack','Fills blanks only: round table = tables (soup bowl, drinks jug, others plate); buffet = pax; packed = pax packs','Isi yang kosong sahaja: meja bulat = bilangan meja; bufet = pax; bungkus = pax'],cutOpts:['餐具选项','Cutlery options','Pilihan kutleri'],cutOptsHint:['订单编辑里的餐具勾选项。自己加的名字会照原样印在单据上，所以请用英文或马来文写（例如 Paper cup）。记得按保存。','Tick boxes shown under cutlery when editing an order. Your own names are printed as typed, so write them in English or Malay (e.g. Paper cup). Remember to save.','Kotak pilihan kutleri dalam pesanan. Nama sendiri dicetak seperti ditaip, jadi tulis dalam Bahasa Inggeris atau Melayu. Jangan lupa simpan.'],cutNewPh:['例如 Paper cup','e.g. Paper cup','cth. Cawan kertas'],autoWas:['自动算','auto','auto'],hiddenN:['已删除 {n} 项','{n} items removed','{n} item dibuang'],restore:['全部恢复','Restore all','Pulihkan'],leaveTitle:['还没保存','Not saved yet','Belum disimpan'],leaveMsg:['你改了的内容还没保存，要离开吗？','You have unsaved changes. Leave this page?','Ada perubahan belum disimpan. Tinggalkan halaman?'],leaveStay:['继续编辑','Keep editing','Teruskan'],leaveGo:['不保存，离开','Leave without saving','Tinggalkan'],polish:['AI 整理文字（菜名、句子）','AI tidy names & wording','AI kemaskan nama & ayat'],polishing:['润色中…','Tidying…','Mengemas…'],
+autoQty:['自动填数量/单位','Auto-fill qty / unit','Isi kuantiti / unit'],autoQtyHint:['只填空白的：圆桌 = 桌数（汤 bowl、饮料 jug、其他 plate）；自助餐 = 人数 pax；打包 = 人数 pack','Fills blanks only: round table = tables (soup bowl, drinks jug, others plate); buffet = pax; packed = pax packs','Isi yang kosong sahaja: meja bulat = bilangan meja; bufet = pax; bungkus = pax'],cutOpts:['餐具选项','Cutlery options','Pilihan kutleri'],cutOptsHint:['订单编辑里的餐具勾选项。自己加的名字会照原样印在单据上，所以请用英文或马来文写（例如 Paper cup）。记得按保存。','Tick boxes shown under cutlery when editing an order. Your own names are printed as typed, so write them in English or Malay (e.g. Paper cup). Remember to save.','Kotak pilihan kutleri dalam pesanan. Nama sendiri dicetak seperti ditaip, jadi tulis dalam Bahasa Inggeris atau Melayu. Jangan lupa simpan.'],cutNewPh:['例如 Paper cup','e.g. Paper cup','cth. Cawan kertas'],autoWas:['自动算','auto','auto'],hiddenN:['已删除 {n} 项','{n} items removed','{n} item dibuang'],restore:['全部恢复','Restore all','Pulihkan'],leaveTitle:['还没保存','Not saved yet','Belum disimpan'],leaveMsg:['你改了的内容还没保存，要离开吗？','You have unsaved changes. Leave this page?','Ada perubahan belum disimpan. Tinggalkan halaman?'],leaveStay:['继续编辑','Keep editing','Teruskan'],leaveGo:['不保存，离开','Leave without saving','Tinggalkan'],viewErr:['这个页面出错了，请截图给 Claude。其他页面仍可使用。','This page hit an error. Please send a screenshot. Other pages still work.','Halaman ini ralat. Sila hantar tangkapan skrin.'],polish:['AI 整理文字（菜名、句子）','AI tidy names & wording','AI kemaskan nama & ayat'],polishing:['润色中…','Tidying…','Mengemas…'],
 P_actualPrep:['','Actual prepared','Disediakan sebenar'],P_estimate:['','System estimate','Anggaran sistem'],P_extraIng:['','Other ingredients','Bahan lain'],P_remarks:['','Remarks','Catatan'],
 
 };
@@ -418,7 +418,7 @@ function autoSetup(o){const st=set(),hc=headcount(o)||0,out={};const add=(n,q,no
   add('Long table',tables,trays+' trays ÷ 5'+(hasDrink?' + 1 drinks':''));add('Table cloth',tables,'');add('Table skirting',tables,'');add('Decoration set',1,'');
   return Object.values(out).map(x=>({name:x.name,qty:String(x.qty),note:x.note.filter(Boolean).join('; ')}))}
 const rowName=(r,tr)=>(r.name.k?tr(r.name.k):r.name.x)+(r.child?tr('childTag'):'');
-const rowNameEn=r=>r.name.k?L[r.name.k][1]:r.name.x;
+const rowNameEn=r=>r.name.k?(L[r.name.k]?L[r.name.k][1]:r.name.k):r.name.x;
 
 /* recipes / ingredient calc */
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9一-鿿]+/g,' ').trim();
@@ -591,7 +591,9 @@ function render(){document.documentElement.lang=['zh','en','ms'][LANG];
   document.querySelectorAll('#tabs button').forEach(b=>{b.textContent=t(!ADM()&&b.dataset.v==='settings'?'tab_acct':'tab_'+b.dataset.v);b.classList.toggle('on',b.dataset.v===V.v||(V.v.startsWith('order')&&b.dataset.v==='home')||(V.v==='recipe'&&b.dataset.v==='recipes'))});
   $('#mode').textContent=(mode==='db'?t('modeDb'):t('modeLocal'))+(ADM()?'':' · '+t('staffRole'));
   document.querySelectorAll('#tabs button').forEach(b=>b.hidden=!ADM()&&!['home','buy','settings'].includes(b.dataset.v));if(!ADM()&&!['home','order','buy','settings'].includes(V.v))V.v='home';
-  ({home:vHome,import:vImport,order:vOrder,orderedit:vOrderEdit,recipes:vRecipes,recipe:vRecipe,buy:vBuy,report:vReport,settings:vSettings}[V.v]||vHome)($('#main'))}
+  /* one bad record must never freeze the whole app: show the error instead of a stuck page */
+  try{({home:vHome,import:vImport,order:vOrder,orderedit:vOrderEdit,recipes:vRecipes,recipe:vRecipe,buy:vBuy,report:vReport,settings:vSettings}[V.v]||vHome)($('#main'))}
+  catch(e){console.error(e);$('#main').innerHTML='<div class="pendbox">'+esc(t('viewErr'))+'<br><small>'+esc(e&&e.message||String(e))+'</small></div>'}}
 const dateBlock=s=>{const d=parseD(s);return '<div class="dblock">'+(d?'<div class="d">'+d.getDate()+'</div><div class="m">'+(LANG===0?(d.getMonth()+1)+'月':['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()])+'</div><div class="m">'+(LANG===0?'周':'')+WD[LANG][d.getDay()]+'</div>':'<div class="d">?</div><div class="m">'+esc(t('tbc'))+'</div>')+'</div>'};
 const qtyText=o=>o.service==='packed'?totalPacks(o)+' '+t('packs'):(headcount(o)||'?')+' '+t('pax');
 
@@ -926,7 +928,7 @@ function confirmBox(msg,ok){const d=document.createElement('div');d.className='o
   d.querySelector('[data-n]').onclick=()=>d.remove();d.querySelector('[data-y]').onclick=()=>{d.remove();ok()};document.body.append(d)}
 
 /* ---------- boot ---------- */
-render();
+try{render()}catch(e){console.error(e)}
 (async()=>{const d=await (window.claude?.use?.('db')??null);if(!d)return;
   let first=true;const timer=setTimeout(()=>{if(first)toast('…')},10000);
   db=d;mode='db';const seen=new Set();
