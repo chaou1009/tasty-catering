@@ -132,10 +132,10 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .paper .sigs{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:36px;page-break-inside:avoid}
 .paper .sigs.one>div{grid-column:2}
 .paper .sigs.three{grid-template-columns:repeat(3,1fr);gap:32px}
-.paper .sigimg{height:80px;display:flex;align-items:flex-end;position:relative}
+.paper .sigimg{height:110px;display:flex;align-items:flex-end;justify-content:center;position:relative}
 .paper .stamp{position:absolute;right:0;bottom:-34px;width:118px;height:118px;object-fit:contain;opacity:.92;mix-blend-mode:multiply}
-.paper .sigimg img{max-height:76px;max-width:240px}
-.paper .sl{border-top:1px solid #111;padding-top:6px;font-size:12px}
+.paper .sigimg img{max-height:104px;max-width:280px}.sigimg img.stamp{max-height:none;max-width:none}
+.paper .sl{border-top:1px solid #111;padding-top:6px;font-size:12px;text-align:center}
 .paper .tick{display:inline-block;width:15px;height:15px;border:1.5px solid #111;vertical-align:middle}
 .paper .foot{margin-top:20px;font-size:10.5px;color:#666}
 .paper .small{font-size:11.5px;color:#333;white-space:pre-line}
@@ -512,7 +512,7 @@ function staffText(o){const r=reqList(o,pt),its=o.items||[],hc=headcount(o),rt=o
   const cnt=rt?o.tables+' '+pt('tables')+(num(o.paxPerTable)?' × '+o.paxPerTable+' pax':''):o.service==='packed'?totalPacks(o)+' '+pt('packs'):hc?hc+' pax':'';
   const base=rt?num(o.tables):hc;const ln=i=>'• '+i.name+(num(i.qty)&&num(i.qty)!==base?' ('+i.qty+(i.unit?' '+pu(i.unit):'')+')':'');
   const ls=priceLines(o,pt),out=['*'+(o.no?o.no+' ':'')+(o.customer||pt('tbc'))+'*',[o.event||(o.service?pt('sv_'+o.service):''),cnt].filter(Boolean).join(' · '),
-    '📅 '+(fmtD(o.date,PL)||pt('tbc'))+(o.time?' @ '+fmtT(o.time):''),'📍 '+(o.venue||pt('tbc'))];
+    '📅 '+(o.date?fmtD(o.date,PL).replace(/\//g,'.'):pt('tbc'))+(o.time?' @ '+fmtT(o.time):''),'📍 '+(o.venue||pt('tbc'))];
   if(ls.some(l=>l.amount!=null)){let tot=0,tbc=false;out.push('','*'+pt('wa_price')+'*');ls.forEach(l=>{if(l.amount==null)tbc=true;else tot+=l.amount;
       out.push(l.desc+': '+(l.price!=null&&num(l.qty)>1?'RM'+money(l.price)+' / '+(l.unit||'unit')+' ('+l.qty+' '+(l.unit||'')+' = '+(l.amount!=null?'RM'+money(l.amount):pt('tbc'))+')':l.amount!=null?'RM'+money(l.amount):pt('tbc')))});
     const d=discOf(o,tot,true);if(d)out.push(pt('P_discount')+': -RM'+money(d));out.push('*'+pt('P_sum')+': '+(tbc?pt('tbc'):'RM'+money(tot-d))+'*')}
@@ -873,7 +873,11 @@ function vBuy(m){const ps=list('purchases').sort((a,b)=>(b.date||'').localeCompa
 /* ---------- settings / backup ---------- */
 function shrinkImg(file,maxW,maxH){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const k=Math.min(1,maxW/img.width,maxH/img.height);const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);let u=c.toDataURL('image/png');
   if(u.length>150000){const c2=document.createElement('canvas');c2.width=c.width;c2.height=c.height;const g2=c2.getContext('2d');g2.fillStyle='#fff';g2.fillRect(0,0,c.width,c.height);g2.drawImage(c,0,0);u=c2.toDataURL('image/jpeg',0.85)}res(u)};img.onerror=rej;img.src=URL.createObjectURL(file)})}
-function stampImg(file){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const k=Math.min(1,320/img.width,320/img.height);const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);
+/* crop a transparent PNG to its ink so a signature fills its box */
+function trimInk(url){return new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);const p=g.getImageData(0,0,c.width,c.height).data;let x0=c.width,y0=c.height,x1=-1,y1=-1;
+  for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p[(y*c.width+x)*4+3]>24){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0)return res(url);const m=6;x0=Math.max(0,x0-m);y0=Math.max(0,y0-m);x1=Math.min(c.width-1,x1+m);y1=Math.min(c.height-1,y1+m);const o=document.createElement('canvas');o.width=x1-x0+1;o.height=y1-y0+1;o.getContext('2d').drawImage(c,x0,y0,o.width,o.height,0,0,o.width,o.height);res(o.toDataURL('image/png'))};im.onerror=()=>res(url);im.src=url})}
+function stampImg(file,max){max=max||320;return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const k=Math.min(1,max/img.width,max/img.height);const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);
   const d=g.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){const mx=Math.max(p[i],p[i+1],p[i+2]),mn=Math.min(p[i],p[i+1],p[i+2]);const light=(p[i]+p[i+1]+p[i+2])/3;const sat=mx-mn;
     if(light>200&&sat<40)p[i+3]=0;else if(light>160&&sat<40)p[i+3]=Math.round(255*(200-light)/40)}g.putImageData(d,0,0);res(c.toDataURL('image/png'))};img.onerror=rej;img.src=URL.createObjectURL(file)})}
 function acctHtml(){return window.TASTY_CLOUD_MODE?'<h3>'+esc(t('acct'))+'</h3><div class="row"><b>'+esc(window.tastyCloud.email()||'')+'</b>'+(ADM()?'':'<span class="chip">'+esc(t('staffRole'))+'</span>')+'<button class="btn sm" id="bOut">'+esc(t('signOut'))+'</button></div><div class="row" style="margin-top:8px;align-items:end"><label class="f" style="width:240px">'+esc(t('newPw'))+'<input id="npw" type="password" autocomplete="new-password"></label><button class="btn sm" id="bPw">'+esc(t('chgPw'))+'</button></div>':''}
@@ -907,7 +911,7 @@ function vSettings(m){if(!ADM()){m.innerHTML=acctHtml();acctWire();return}if(!V.
   m.querySelectorAll('[data-cdel]').forEach(b=>b.onclick=()=>{read();st.cutleryList=[...(Array.isArray(st.cutleryList)?st.cutleryList:CUTS)];st.cutleryList.splice(+b.dataset.cdel,1);render()});
   $('#cutAdd').onclick=()=>{const v=$('#cutNew').value.trim();if(!v)return;read();st.cutleryList=[...(Array.isArray(st.cutleryList)?st.cutleryList:CUTS)];if(!st.cutleryList.includes(v))st.cutleryList.push(v);render()};
   $('#exAdd').onclick=()=>{read();st.extrasRows.push({name:'',per:'order',qty:1,on:true});render()};
-  let pickFor='';const pk=$('#imgPick');pk.onchange=async()=>{const f=pk.files[0];pk.value='';if(!f)return;read();try{const u=pickFor==='stamp'?await stampImg(f):await shrinkImg(f,480,pickFor==='logo'?200:170);st[pickFor]=u;render()}catch(e){toast(t('badFile'))}};
+  let pickFor='';const pk=$('#imgPick');pk.onchange=async()=>{const f=pk.files[0];pk.value='';if(!f)return;read();try{const u=pickFor==='stamp'?await stampImg(f):pickFor==='sig'?await trimInk(await stampImg(f,700)):await shrinkImg(f,480,pickFor==='logo'?200:170);st[pickFor]=u;render()}catch(e){toast(t('badFile'))}};
   $('#lgUp').onclick=()=>{pickFor='logo';pk.click()};$('#stUp').onclick=()=>{pickFor='stamp';pk.click()};if($('#stRm'))$('#stRm').onclick=()=>{read();st.stamp='';render()};if($('#lgRm'))$('#lgRm').onclick=()=>{read();st.logo='';render()};
   if($('#sgRm'))$('#sgRm').onclick=()=>{read();st.sig='';render()};
   if($('#sgUp'))$('#sgUp').onclick=()=>{pickFor='sig';pk.click()};
@@ -916,7 +920,7 @@ function vSettings(m){if(!ADM()){m.innerHTML=acctHtml();acctWire();return}if(!V.
     pad.onpointerdown=e=>{drawing=true;inked=true;pad.setPointerCapture(e.pointerId);const[x,y]=pos(e);g.beginPath();g.moveTo(x,y)};
     pad.onpointermove=e=>{if(!drawing)return;const[x,y]=pos(e);g.lineTo(x,y);g.stroke()};pad.onpointerup=()=>drawing=false;
     $('#pdClr').onclick=()=>{g.clearRect(0,0,pad.width,pad.height);inked=false};
-    $('#pdOk').onclick=()=>{if(!inked)return;read();st.sig=pad.toDataURL('image/png');render()}}
+    $('#pdOk').onclick=async()=>{if(!inked)return;read();st.sig=await trimInk(pad.toDataURL('image/png'));render()}}
   if(window.TASTY_STANDALONE){const sv=()=>window.tastyAI.set({provider:$('#aiP').value,key:$('#aiK').value.trim(),model:$('#aiM').value.trim()});
     $('#aiP').onchange=()=>{sv();$('#aiM').placeholder=window.tastyAI.providers[$('#aiP').value].model};$('#aiK').onchange=sv;$('#aiM').onchange=sv;
     $('#aiT').onclick=async()=>{sv();$('#aiMsg').textContent=t('aiBusy');try{const r=await window.tastyAI.json('Reply with JSON {"ok":true}.',{});$('#aiMsg').textContent=r&&r.ok?t('aiOk'):JSON.stringify(r)}catch(e){$('#aiMsg').textContent=t('aiFail')+(e.message||e)}}}
