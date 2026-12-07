@@ -514,7 +514,8 @@ function staffText(o){const r=reqList(o,pt),its=o.items||[],hc=headcount(o),rt=o
   const base=rt?num(o.tables):hc;const ln=i=>'• '+i.name+(num(i.qty)&&num(i.qty)!==base?' ('+i.qty+(i.unit?' '+pu(i.unit):'')+')':'');
   const ls=priceLines(o,pt),out=['*'+(o.no?o.no+' ':'')+(o.customer||pt('tbc'))+'*',[o.event||(o.service?pt('sv_'+o.service):''),cnt].filter(Boolean).join(' · '),
     '📅 '+(o.date?fmtD(o.date,PL).replace(/\//g,'.'):pt('tbc'))+(o.time?' @ '+fmtT(o.time):''),'📍 '+(o.venue||pt('tbc'))];
-  if(ls.some(l=>l.amount!=null)){let tot=0,tbc=false;out.push('','*'+pt('wa_price')+'*');ls.forEach(l=>{if(l.amount==null)tbc=true;else tot+=l.amount;
+  /* staff notice: no prices (staff do not need them) */
+  if(false&&ls.some(l=>l.amount!=null)){let tot=0,tbc=false;out.push('','*'+pt('wa_price')+'*');ls.forEach(l=>{if(l.amount==null)tbc=true;else tot+=l.amount;
       out.push(l.desc+': '+(l.price!=null&&num(l.qty)>1?'RM'+money(l.price)+' / '+(l.unit||'unit')+' ('+l.qty+' '+(l.unit||'')+' = '+(l.amount!=null?'RM'+money(l.amount):pt('tbc'))+')':l.amount!=null?'RM'+money(l.amount):pt('tbc')))});
     const d=discOf(o,tot,true);if(d)out.push(pt('P_discount')+': -RM'+money(d));out.push('*'+pt('P_sum')+': '+(tbc?pt('tbc'):'RM'+money(tot-d))+'*')}
   const priced=new Set(ls.map(l=>l.desc));const grp=k=>its.filter(i=>(k==='food'?isFood(i):i.kind===k)&&!(i.kind==='other'&&num(i.unitPrice)&&priced.has(i.name)));
