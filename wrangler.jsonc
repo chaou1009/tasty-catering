@@ -1,0 +1,9 @@
+// Cloudflare deploy config: serves the shared cloud version (folder ./cloud) as a static site.
+{
+  "name": "tasty-catering",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./cloud",
+    "not_found_handling": "single-page-application"
+  }
+}
