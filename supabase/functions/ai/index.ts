@@ -1,6 +1,6 @@
 // Tasty Catering AI proxy (Supabase Edge Function "ai").
 // Keeps the AI provider's API key on the server. Only signed-in staff can call it
-// (Supabase checks the user's login token before this code runs).
+// The code below checks the user's login token itself, so "Verify JWT" can be on or off.
 // Secrets (Supabase → Edge Functions → Secrets):
 //   AI_PROVIDER = openai | gemini | anthropic
 //   AI_KEY      = the provider's API key
@@ -24,6 +24,11 @@ type Img = { mime: string; data: string };
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
+    const auth = req.headers.get("Authorization") || "";
+    const u = await fetch(Deno.env.get("SUPABASE_URL") + "/auth/v1/user", {
+      headers: { Authorization: auth, apikey: req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "" },
+    });
+    if (!auth || !u.ok) return reply({ error: "not signed in" }, 401);
     const provider = (Deno.env.get("AI_PROVIDER") || "openai").toLowerCase();
     const key = Deno.env.get("AI_KEY");
     if (!key) return reply({ error: "AI_KEY is not set on the server" }, 500);
