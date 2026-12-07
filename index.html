@@ -757,7 +757,7 @@ function vImport(m){m.innerHTML='<h2>'+esc(t('importTitle'))+'</h2><p class="mut
     const sv=p.querySelector('[data-save]');if(sv)sv.onclick=()=>{readForm(fm,o);const c=clean(o);delete c._saved;saveOrder(c);o._saved=true;o.no=c.no;
       /* every order from the screenshot is saved: clear the import and open the saved order */
       if(IMP.results.every(x=>x._saved)){IMP.imgs.forEach(i=>{try{URL.revokeObjectURL(i.url)}catch(e){}});IMP.imgs=[];IMP.results=null;IMP.err='';go({v:'order',id:c.id,sub:'over'})}else render()};
-    const sk=p.querySelector('[data-skip]');if(sk)sk.onclick=()=>{IMP.results.splice(+p.dataset.r,1);render()}})}
+    const sk=p.querySelector('[data-skip]');if(sk)sk.onclick=()=>{IMP.results.splice(+p.dataset.r,1);const sv2=IMP.results.filter(x=>x._saved);if(sv2.length&&sv2.length===IMP.results.length){const last=list('orders').filter(x=>sv2.some(y=>y.no===x.no)).pop();IMP.imgs=[];IMP.results=null;IMP.err='';go(last?{v:'order',id:last.id,sub:'over'}:{v:'home'})}else render()}})}
 function addImgs(files){[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>IMP.imgs.push({blob:f,url:URL.createObjectURL(f)}));IMP.results=null;IMP.err='';if(V.v!=='import')V={v:'import'};render()}
 $('#fileImg').onchange=e=>{addImgs(e.target.files);e.target.value=''};
 document.addEventListener('paste',e=>{const fs=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/')).map(i=>i.getAsFile());if(fs.length){e.preventDefault();addImgs(fs)}});
