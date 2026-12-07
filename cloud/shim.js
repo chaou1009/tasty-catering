@@ -37,7 +37,8 @@
   const db={collection:c=>({
     doc:id=>({
       set:async data=>{const {error}=await sb.from('docs').upsert({col:c,id,data,updated_at:new Date().toISOString(),updated_by:user&&user.email});if(error)throw error},
-      delete:async()=>{const {error}=await sb.from('docs').delete().eq('col',c).eq('id',id);if(error)throw error}}),
+      delete:async()=>{const {error}=await sb.from('docs').delete().eq('col',c).eq('id',id);if(error)throw error},
+      get:async()=>{const {data,error}=await sb.from('docs').select('id,data').eq('col',c).eq('id',id).range(0,0);if(error)throw error;const d=data&&data[0]&&data[0].data;return {exists:!!d,data:()=>d}}}),
     onSnapshot:(cb,err)=>{const s=snaps[c]=snaps[c]||{map:{},subs:[]};s.subs.push({cb,err});load(c).catch(e=>err&&err(e));listen();return()=>{s.subs=s.subs.filter(x=>x.cb!==cb)}}})};
   /* ---- AI via edge function ---- */
   /* phone photos can be several MB: scale to max 1800px JPEG before sending to the AI */
