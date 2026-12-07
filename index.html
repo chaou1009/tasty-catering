@@ -328,7 +328,8 @@ document.addEventListener('focusout',()=>{if(held&&!FORMVIEWS.includes(V.v))setT
 
 /* ---------- order logic ---------- */
 const isFood=i=>i.kind!=='drink'&&i.kind!=='other';
-function totalPacks(o){return (o.items||[]).filter(isFood).reduce((s,i)=>s+(num(i.qty)||0),0)}
+/* packed orders: one box per person holds the meal (rice, dishes, fruit); only add up dishes when no pax is given */
+function totalPacks(o){return num(o.pax)||(o.items||[]).filter(isFood).reduce((s,i)=>s+(num(i.qty)||0),0)}
 function headcount(o){return num(o.pax)||(num(o.tables)&&num(o.paxPerTable)?num(o.tables)*num(o.paxPerTable):null)||totalPacks(o)||null}
 /* priced lines for quotation / invoice */
 function priceLines(o,tr){tr=tr||t;const ls=[];const ppp=num(o.pricePerPax);const its=o.items||[];
