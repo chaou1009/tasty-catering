@@ -21,7 +21,7 @@ header.top{background:var(--leaf);color:#fff;padding-top:calc(env(safe-area-inse
 header.top .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px}
 header.top h1{font:800 21px/1.1 Archivo,"Noto Sans SC",sans-serif;margin:0;letter-spacing:-.01em}
 header.top .mode{font-size:12px;opacity:.85}
-.wssel{margin-left:auto;max-width:42vw;background:transparent;color:inherit;border:1px solid currentColor;border-radius:99px;font:600 13px Archivo,"Noto Sans SC";padding:5px 10px}.wssel option{color:#111}.wssel:not([hidden])+.langsw{margin-left:10px}
+.wssel{margin-left:auto;max-width:42vw;background:transparent;color:inherit;border:1px solid currentColor;border-radius:99px;font:600 13px Archivo,"Noto Sans SC";padding:5px 10px}.wssel option{color:#111;background:#fff}.wssel:not([hidden])+.langsw{margin-left:10px}
 .langsw{margin-left:auto;display:flex;border:1px solid currentColor;border-radius:99px;overflow:hidden}
 .langsw button{background:none;border:0;color:inherit;font:600 13px Archivo,"Noto Sans SC";padding:5px 11px;cursor:pointer}
 .langsw button.on{background:#fff;color:var(--leaf)}
@@ -496,8 +496,8 @@ function missing(o){const m=[];
   return m}
 /* company workspaces: each order / purchase belongs to one company (coId '' = main); the header picker shows one company at a time */
 let WS=(()=>{try{return localStorage.getItem('tasty-ws')||''}catch(e){return ''}})();
-const wsCur=()=>WS&&WS!=='*'&&(set().companies||[]).some(c=>c.id===WS)?WS:'';
-const inWs=x=>WS==='*'||(x.coId||'')===wsCur();
+const wsCur=()=>ADM()&&WS&&WS!=='*'&&(set().companies||[]).some(c=>c.id===WS)?WS:'';
+const inWs=x=>(WS==='*'&&ADM())||(x.coId||'')===wsCur();
 const wsOrders=()=>list('orders').filter(inWs);
 function coCode(co){const c=co&&(set().companies||[]).find(x=>x.id===co);return c?String(c.code||'').toUpperCase().replace(/[^A-Z0-9]/g,''):''}
 function nextNo(co){const y=new Date().getFullYear(),cd=coCode(co),pre='ORD-'+(cd?cd+'-':'')+y+'-';let mx=0;list('orders').forEach(o=>{const n=o.no||'';if(n.startsWith(pre)&&/^\d+$/.test(n.slice(pre.length)))mx=Math.max(mx,+n.slice(pre.length))});return pre+String(mx+1).padStart(3,'0')}
@@ -772,7 +772,7 @@ function downloadDoc(name,html){const doc='<!doctype html><html><head><meta char
 /* ---------- views ---------- */
 function render(){document.documentElement.lang=['zh','en','ms'][LANG];
   $('#appT').textContent=(set().business||'Tasty Catering')+' · '+t('appTitle');document.title=$('#appT').textContent;
-  {const ws=$('#wsSel'),st=set(),cs=st.companies||[];ws.hidden=!cs.length;if(cs.length){const cur=WS==='*'?'*':wsCur();ws.innerHTML=[['',st.business||t('coMain')],...cs.map(c=>[c.id,c.business||'?']),['*',t('wsAll')]].map(([v,n])=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(n)+'</option>').join('')}}
+  {const ws=$('#wsSel'),st=set(),cs=st.companies||[];ws.hidden=!cs.length||!ADM();if(cs.length){const cur=WS==='*'?'*':wsCur();ws.innerHTML=[['',st.business||t('coMain')],...cs.map(c=>[c.id,c.business||'?']),['*',t('wsAll')]].map(([v,n])=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(n)+'</option>').join('')}}
   document.querySelectorAll('#langsw button').forEach(b=>b.classList.toggle('on',+b.dataset.l===LANG));
   document.querySelectorAll('#tabs button').forEach(b=>{b.textContent=t(!ADM()&&b.dataset.v==='settings'?'tab_acct':'tab_'+b.dataset.v);b.classList.toggle('on',b.dataset.v===V.v||(V.v.startsWith('order')&&b.dataset.v==='home')||(V.v==='recipe'&&b.dataset.v==='recipes')||(V.v==='custedit'&&b.dataset.v==='cust'))});
   $('#mode').textContent=(mode==='db'?t('modeDb'):t('modeLocal'))+(ADM()?'':' · '+t('staffRole'));
@@ -923,7 +923,7 @@ function subDocs(s,o){const st=set();V.pl=V.pl||(num(st.printLang)===2?2:1);PL=V
   const descBox=dRaw.length?'<details class="panel" id="descBox" style="margin-bottom:12px"'+(V.descOpen?' open':'')+'><summary><b>'+esc(t('descEdit'))+'</b>'+(Object.keys(dOv).length?' · '+Object.keys(dOv).length:'')+'</summary><p class="mute">'+esc(t('descHint'))+'</p>'+dRaw.map((l,k)=>{const v=dOv[l.k]||{};return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:6px;flex-wrap:nowrap;align-items:end"><label class="f" style="flex:1">'+esc(t('descTitle'))+' '+(k+1)+'<input data-dd="'+k+'" value="'+esc(v.desc!=null&&String(v.desc).trim()?v.desc:l.desc)+'"></label>'+(dOv[l.k]?'<button type="button" class="btn sm" data-dr="'+k+'" title="'+esc(t('descReset'))+'">↺ '+esc(t('descReset'))+'</button>':'')+'</div><label class="f" style="margin-top:4px">'+esc(t('descSub'))+'<textarea rows="2" data-ds="'+k+'">'+esc(v.sub!=null?v.sub:l.sub)+'</textarea></label><label class="cb" style="margin-top:4px"><input type="checkbox" data-dh="'+k+'"'+(v.hide?' checked':'')+'>'+esc(t('descHide'))+'</label></div>'}).join('')+(Object.keys(dOv).length?'<button type="button" class="btn sm" id="descAll" style="margin-top:8px">↺ '+esc(t('descResetAll'))+'</button>':'')+'</details>':'';
   s.innerHTML='<div class="row">'+docs.map(d=>'<button class="btn sm'+(d[0]===cur?' on':'')+'" data-doc="'+esc(d[0])+'">'+esc(t(d[1]))+esc(d[2]||'')+'</button>').join('')+'</div>'+
   '<div class="row" style="margin:12px 0"><span class="mute">'+esc(t('printLang'))+'</span><button class="btn sm'+(PL===1?' on':'')+'" data-pl="1">English</button><button class="btn sm'+(PL===2?' on':'')+'" data-pl="2">Bahasa Melayu</button><span class="sp"></span><button class="btn" id="bPdf">'+esc(t('pdf'))+'</button><button class="btn pri" id="bDl">'+esc(t('download'))+'</button></div>'+
-  showBox+((st.companies||[]).length?'<label class="f" style="max-width:320px;margin-bottom:12px">'+esc(t('coPick'))+'<select id="coSel"><option value="">'+esc(st.business||t('coMain'))+'</option>'+st.companies.map(c=>'<option value="'+esc(c.id)+'"'+(o.coId===c.id?' selected':'')+'>'+esc(c.business||'?')+'</option>').join('')+'</select></label>':'')+
+  showBox+((st.companies||[]).length&&ADM()?'<label class="f" style="max-width:320px;margin-bottom:12px">'+esc(t('coPick'))+'<select id="coSel"><option value="">'+esc(st.business||t('coMain'))+'</option>'+st.companies.map(c=>'<option value="'+esc(c.id)+'"'+(o.coId===c.id?' selected':'')+'>'+esc(c.business||'?')+'</option>').join('')+'</select></label>':'')+
   opts+(isQt&&st.terms.some(x=>x.type==='tc')?'<details class="panel" id="tcBox" style="margin-bottom:12px"'+(V.tcOpen?' open':'')+'><summary><b>'+esc(t('tcPick'))+'</b> · '+tcOf(o).length+'</summary><div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="tcNone">'+esc(t('tcNone'))+'</button><button type="button" class="btn sm" id="tcAll">'+esc(t('tcAll'))+'</button></div><div style="margin-top:8px">'+st.terms.filter(x=>x.type==='tc').map(x=>'<label class="cb" style="align-items:flex-start;margin:4px 0"><input type="checkbox" data-tc="'+esc(x.id)+'"'+(tcOf(o).includes(x)?' checked':'')+'><span><b>'+esc(x.name)+'</b> <span class="mute">'+esc(x.text)+'</span></span></label>').join('')+'</div></details>':'')+
   (cur==='do'&&o.setup&&(o.setupRows||[]).length?'<label class="cb" style="margin-bottom:12px"><input type="checkbox" id="doEq"'+(o.doEquip!==false?' checked':'')+'>'+esc(t('doEquip'))+'</label>':'')+split+descBox+(mi.length?'<div class="pendbox" style="margin-bottom:10px">'+esc(t('pendWarn'))+mi.map(x=>esc(x[1])).join('、')+'</div>':'')+
   '<p class="mute">'+esc(t('docsHint'))+'</p><div class="paperwrap">'+html+'</div>';
@@ -947,7 +947,7 @@ function subDocs(s,o){const st=set();V.pl=V.pl||(num(st.printLang)===2?2:1);PL=V
   if($('#dNoR'))$('#dNoR').onclick=()=>{delete o.docNos[kind];put('orders',o)};
   if($('#tcNone'))$('#tcNone').onclick=()=>{V.tcOpen=true;o.tcSel=[];put('orders',o)};
   if($('#tcAll'))$('#tcAll').onclick=()=>{V.tcOpen=true;o.tcSel=st.terms.filter(x=>x.type==='tc').map(x=>x.id);put('orders',o)};
-  if($('#coSel'))$('#coSel').onchange=e=>{o.coId=e.target.value;put('orders',o)};
+  if($('#coSel'))$('#coSel').onchange=e=>{const old=o.coId||'';o.coId=e.target.value;if(coCode(old)!==coCode(o.coId)){const was=o.no;o.no=nextNo(o.coId);toast(was+' → '+o.no)}put('orders',o)};
   if($('#tcBox'))$('#tcBox').ontoggle=e=>{V.tcOpen=e.target.open};
   if($('#doEq'))$('#doEq').onchange=e=>{o.doEquip=e.target.checked;put('orders',o)};
   const printed=()=>{if(cur==='kitchen'&&ADM()){o.buyAt=Date.now();put('orders',o,true)}};
