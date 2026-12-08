@@ -431,7 +431,7 @@ const FORMVIEWS=['import','orderedit','recipe','settings'];
 var DIRTY=false;
 /* leaving an edit page with unsaved changes asks first (in-page dialog: browser confirm() is blocked in some frames) */
 function askLeave(ok){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px';
-  d.innerHTML='<div class="panel" style="max-width:380px;width:100%;background:var(--card,#fff)"><b>'+esc(t('leaveTitle'))+'</b><p>'+esc(t('leaveMsg'))+'</p><div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-a="go">'+esc(t('leaveGo'))+'</button><button class="btn pri" data-a="stay">'+esc(t('leaveStay'))+'</button></div></div>';
+  d.innerHTML='<div class="panel" style="max-width:380px;width:100%;background:var(--bg);color:var(--ink)"><b>'+esc(t('leaveTitle'))+'</b><p>'+esc(t('leaveMsg'))+'</p><div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-a="go">'+esc(t('leaveGo'))+'</button><button class="btn pri" data-a="stay">'+esc(t('leaveStay'))+'</button></div></div>';
   d.onclick=e=>{const a=e.target.closest('[data-a]');if(!a&&e.target!==d)return;d.remove();if(a&&a.dataset.a==='go'){DIRTY=false;ok()}};document.body.appendChild(d)}
 const go0=v=>{V=v;held=false;RC=null;RCQ=[];RCDUP=[];DIRTY=false;render();scrollTo(0,0)};
 const go=v=>{if(DIRTY&&['orderedit','settings','recipe','import'].includes(V.v))askLeave(()=>go0(v));else go0(v)};
