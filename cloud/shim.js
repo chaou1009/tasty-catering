@@ -54,6 +54,10 @@
     if(data&&data.error)throw new Error(data.error);return parse(data&&data.text)}};
   const downloads={save:async({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const el=document.createElement('a');el.href=u;el.download=filename;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
   window.TASTY_CLOUD_MODE=true;
-  window.tastyCloud={email:()=>user&&user.email,role:()=>role,signOut:()=>sb.auth.signOut(),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  /* admin tools (Edge Function "admin"): Google Calendar sync and staff accounts */
+  const admin=async(action,body)=>{await ready;const {data,error}=await sb.functions.invoke('admin',{body:{...(body||{}),action}});
+    if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}const er=new Error(m);er.status=error.context&&error.context.status;throw er}
+    if(data&&data.error)throw new Error(data.error);return data};
+  window.tastyCloud={admin,email:()=>user&&user.email,role:()=>role,signOut:()=>sb.auth.signOut(),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();

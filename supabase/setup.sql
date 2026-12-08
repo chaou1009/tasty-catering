@@ -36,14 +36,20 @@ drop policy if exists "staff can read"   on public.docs;
 drop policy if exists "staff can write"  on public.docs;
 drop policy if exists "staff can update" on public.docs;
 drop policy if exists "staff can delete" on public.docs;
-create policy "staff can read"   on public.docs for select to authenticated using (true);
+-- Staff only see the main company's records (no coId); payment proofs are admin-only.
+create policy "staff can read"   on public.docs for select to authenticated
+  using (public.is_admin() or (col <> 'proofs' and coalesce(data->>'coId','') = ''));
 create policy "staff can write"  on public.docs for insert to authenticated
   with check (public.is_admin() or col in ('purchases','ingredients'));
 create policy "staff can update" on public.docs for update to authenticated
-  using (public.is_admin() or col in ('purchases','ingredients'))
-  with check (public.is_admin() or col in ('purchases','ingredients'));
+  using (public.is_admin() or (col in ('purchases','ingredients') and coalesce(data->>'coId','') = ''))
+  with check (public.is_admin() or (col in ('purchases','ingredients') and coalesce(data->>'coId','') = ''));
 create policy "staff can delete" on public.docs for delete to authenticated
-  using (public.is_admin() or col = 'purchases');
+  using (public.is_admin() or (col = 'purchases' and coalesce(data->>'coId','') = ''));
+
+-- Private server-only storage (Google Calendar login). RLS on, no policies: no user can read it.
+create table if not exists public.private_kv (key text primary key, value jsonb not null);
+alter table public.private_kv enable row level security;
 
 -- Live sync between phones and computers.
 alter table public.docs replica identity full;

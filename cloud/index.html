@@ -62,7 +62,11 @@
     if(data&&data.error)throw new Error(data.error);return parse(data&&data.text)}};
   const downloads={save:async({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const el=document.createElement('a');el.href=u;el.download=filename;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
   window.TASTY_CLOUD_MODE=true;
-  window.tastyCloud={email:()=>user&&user.email,role:()=>role,signOut:()=>sb.auth.signOut(),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  /* admin tools (Edge Function "admin"): Google Calendar sync and staff accounts */
+  const admin=async(action,body)=>{await ready;const {data,error}=await sb.functions.invoke('admin',{body:{...(body||{}),action}});
+    if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}const er=new Error(m);er.status=error.context&&error.context.status;throw er}
+    if(data&&data.error)throw new Error(data.error);return data};
+  window.tastyCloud={admin,email:()=>user&&user.email,role:()=>role,signOut:()=>sb.auth.signOut(),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();
 
@@ -321,6 +325,40 @@ P_computer:['','This is a computer-generated document.','Dokumen ini dijana oleh
 receiptReview:['检查单据内容','Check receipt items','Semak item resit'],
 cat_setup:['布置','Setup','Susun atur'],and:['、',' and ',' dan '],
 rq_pack:['包装：{x}','Packing: {x}','Pembungkusan: {x}'],rq_child:['每份按儿童份量',"Children's portion for every pack",'Porsi kanak-kanak untuk setiap pek'],rq_cut:['提供餐具：{x}','Provide {x}','Sediakan {x}'],rq_cutgen:['提供餐具（种类待确认）','Provide cutlery (type to be confirmed)','Sediakan kutleri (jenis belum disahkan)'],rq_cloth:['提供桌布','Provide table cloth','Sediakan alas meja'],rq_setup:['提供自助餐布置','Buffet setup provided','Susun atur bufet disediakan'],
+gcTitle:['Google 日历自动同步','Google Calendar auto-sync','Segerak automatik Google Calendar'],
+gcHint:['连接一次以后，新增、修改、改期的订单会自动更新到选好的日历；取消或删除的订单会自动从日历删掉，不用再按「加入 Google 日历」。只同步主公司的订单（员工看得到的那些），日历里没有价格。提醒时间按每个人在那个日历设定的「活动通知」。','Once connected, new and changed orders are written to the chosen calendar automatically, and cancelled or deleted orders are removed. Only main-company orders (the ones staff see) are synced, without prices. Reminders follow each person’s “Event notifications” for that calendar.','Selepas disambung, pesanan baharu dan yang berubah dikemas kini dalam kalendar secara automatik; pesanan dibatalkan dipadam. Hanya pesanan syarikat utama, tanpa harga.'],
+gcConnect:['连接 Google 日历','Connect Google Calendar','Sambung Google Calendar'],
+gcNotReady:['服务器还没设置好：请先按设置说明在 Supabase 加入 GOOGLE_CLIENT_ID 和 GOOGLE_CLIENT_SECRET。','The server is not set up yet: add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Supabase (see the setup guide).','Pelayan belum disediakan: tambah GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET dalam Supabase.'],
+gcNoFn:['找不到 admin 功能：请先按设置说明在 Supabase 部署 admin。','The “admin” function is not deployed yet in Supabase (see the setup guide).','Fungsi “admin” belum dipasang dalam Supabase.'],
+gcPick:['选择要同步到哪个日历（建议选「Tasty 订单」）：','Choose the calendar to sync to (e.g. “Tasty 订单”):','Pilih kalendar untuk segerak:'],
+gcUse:['用这个日历','Use this calendar','Guna kalendar ini'],
+gcOnTxt:['已开启：订单自动同步到「{x}」','On: orders sync to “{x}”','Aktif: pesanan disegerak ke “{x}”'],
+gcAcct:['Google 账号：{x}','Google account: {x}','Akaun Google: {x}'],
+gcResync:['全部重新同步','Re-sync all','Segerak semula semua'],
+gcChange:['换日历','Change calendar','Tukar kalendar'],
+gcOff:['断开','Disconnect','Putuskan'],
+gcOffQ:['断开以后订单不会再自动同步，日历里已有的活动会留着。确定？','After disconnecting, orders stop syncing. Events already in the calendar stay. Continue?','Selepas diputuskan, pesanan tidak lagi disegerak. Teruskan?'],
+gcReauth:['Google 授权已失效，请重新连接。','The Google authorization has expired. Please connect again.','Kebenaran Google telah tamat. Sila sambung semula.'],
+gcDone:['已同步 {n} 个订单','Synced {n} orders','{n} pesanan disegerak'],
+gcRemoved:['，删除了 {n} 个多余的活动',', removed {n} old events',', {n} acara lama dipadam'],
+gcFails:['{n} 个订单同步失败：{x}','{n} orders failed to sync: {x}','{n} pesanan gagal disegerak: {x}'],
+gcAuto:['日历自动同步','Calendar synced','Kalendar disegerak'],
+gcErr:['日历同步失败','Calendar sync failed','Segerak kalendar gagal'],
+gcBusy:['处理中…','Working…','Sedang diproses…'],
+gcBad:['Google 连接没有完成，请再试一次。','The Google connection did not finish. Please try again.','Sambungan Google tidak selesai. Cuba lagi.'],
+gcOpen:['打开 Google 日历','Open Google Calendar','Buka Google Calendar'],
+gcManual:['未开启自动同步时才用：','Only used while auto-sync is off:','Hanya digunakan jika segerak automatik dimatikan:'],
+stfTitle:['员工账号','Staff accounts','Akaun staf'],
+stfHint:['在这里开账号给员工：员工用 Email 和你设的密码登入，登入后可以自己改密码。员工离职就按「停用」，他就不能再登入（最多 1 小时内生效），资料会保留。','Create staff logins here. Staff sign in with the email and the password you set, and can change it themselves. When someone leaves, press Deactivate: they can no longer sign in (within an hour) and records are kept.','Cipta akaun staf di sini. Tekan Nyahaktif apabila staf berhenti.'],
+stfEmail:['Email','Email','E-mel'],stfName:['名字','Name','Nama'],stfPw:['初始密码（至少 8 位）','Initial password (min. 8)','Kata laluan awal (min. 8)'],stfRole:['权限','Role','Peranan'],
+roleAdmin:['管理员','Admin','Pentadbir'],stfAdd:['新增账号','Add account','Tambah akaun'],stfActive:['使用中','Active','Aktif'],stfBanned:['已停用','Deactivated','Dinyahaktif'],
+stfLast:['最后登入','Last sign-in','Log masuk terakhir'],stfNever:['从未登入','Never','Belum pernah'],stfBan:['停用','Deactivate','Nyahaktif'],stfUnban:['恢复','Reactivate','Aktifkan semula'],
+stfResetPw:['重设密码','Reset password','Set semula kata laluan'],stfDel:['删除','Delete','Padam'],stfMe:['（你）','(you)','(anda)'],stfLoad:['载入中…','Loading…','Memuatkan…'],stfRefresh:['刷新','Refresh','Muat semula'],
+stfDelQ:['删除账号 {x}？删除后不能恢复，一般建议用「停用」。','Delete account {x}? This cannot be undone; Deactivate is usually better.','Padam akaun {x}? Tidak boleh dibatalkan.'],
+stfBanQ:['停用 {x}？他将不能再登入。','Deactivate {x}? They will no longer be able to sign in.','Nyahaktif {x}?'],
+stfPwQ:['给 {x} 设新密码（至少 8 位）：','New password for {x} (min. 8):','Kata laluan baharu untuk {x} (min. 8):'],
+stfAdmQ:['把 {x} 设为管理员？管理员可以看到成本、利润、所有公司和设置。','Make {x} an admin? Admins see costs, profit, every company and settings.','Jadikan {x} pentadbir?'],
+stfDone:['已完成','Done','Selesai'],stfPwShort:['密码至少 8 位','Password must be at least 8 characters','Kata laluan sekurang-kurangnya 8 aksara'],
 calBtnSet:['「加入 Google 日历」按钮设定','“Add to Google Calendar” button','Butang “Tambah ke Google Calendar”'],calGuests:['固定邀请名单（员工电邮，每行一个）','Always invite (staff emails, one per line)','Sentiasa jemput (e-mel, satu sebaris)'],calSrc:['默认日历 ID','Default calendar ID','ID kalendar lalai'],
 calBtnHint:['日历 ID 在 Google 日历 → 那个日历旁的 ⋮ →「设置和共享」→ 往下到「集成日历」→「日历 ID」（通常是一串 …@group.calendar.google.com）。提醒时间请在同一个设置页的「活动通知」设好（例如 3 天、1 天、2 小时），之后每个活动都会自动套用。Google Meet 链接是 Google 日历自己加的：Google 日历设置 →「常规」→「活动设置」→ 关掉「自动添加 Google Meet 视频会议」。','Calendar ID: Google Calendar → ⋮ next to that calendar → Settings and sharing → Integrate calendar → Calendar ID (usually …@group.calendar.google.com). Set reminders in the same page under Event notifications (e.g. 3 days, 1 day, 2 hours) and every event gets them. Google Meet links are added by Google Calendar itself: Settings → General → Event settings → turn off adding Google Meet automatically.','ID kalendar: Google Calendar → ⋮ → Tetapan dan perkongsian → Integrasi kalendar.'],
 showAuth:['显示「Authorised signature」字样','Show “Authorised signature” label','Papar label “Tandatangan sah”'],stampSize:['印章大小 %','Stamp size %','Saiz cop %'],showSig:['显示签名区','Show signature area','Papar ruang tandatangan'],showFoot:['显示「电脑生成文件」提示','Show “computer-generated” note','Papar nota “dijana komputer”'],docNoL:['单号（可手动改）','Document no. (editable)','No. dokumen'],docNoReset:['恢复自动','Reset','Set semula'],descEdit:['修改项目描述','Edit line descriptions','Ubah keterangan item'],descHint:['只改报价单 / 发票上显示的文字，不影响菜单和食材。留空的标题会用默认。','Changes only the text printed on quotation / invoice; menu and ingredients stay the same.','Hanya teks pada sebut harga / invois.'],descTitle:['标题','Title','Tajuk'],descSub:['下面一行（小字）','Line below (small text)','Baris bawah'],descHide:['隐藏标题（只显示下面一行）','Hide title (show only the line below)','Sembunyi tajuk'],descReset:['恢复默认','Restore default','Set semula'],descResetAll:['全部恢复默认','Restore all defaults','Set semula semua'],tcNone:['全部取消','Untick all','Nyahtanda semua'],tcAll:['全部勾选','Tick all','Tanda semua'],coSigName:['签名下方名字 / 职位（这家公司）','Name / title under signature (this company)','Nama / jawatan (syarikat ini)'],coFoot:['默认显示「电脑生成文件」提示','Show “computer-generated” note by default','Papar nota lalai'],coTerms:['这家公司的默认条款','Default terms for this company','Terma lalai syarikat ini'],
@@ -447,8 +485,8 @@ async function getProof(id){if(!id)return null;if(S.proofs[id])return S.proofs[i
 const clean=o=>JSON.parse(JSON.stringify(o));
 function put(col,obj,quiet){DIRTY=false;obj.updatedAt=Date.now();S[col][obj.id]=obj;
   if(db)db.collection(col).doc(obj.id).set(clean(obj)).catch(e=>toast(t('saveFail')+(e.message||e.code)));else saveLocal();
-  if(!quiet)render()}
-function del(col,id){delete S[col][id];if(db)db.collection(col).doc(id).delete().catch(e=>toast(t('saveFail')+(e.message||e.code)));else saveLocal();render()}
+  if(col==='orders')gcSched();if(!quiet)render()}
+function del(col,id){delete S[col][id];if(db)db.collection(col).doc(id).delete().catch(e=>toast(t('saveFail')+(e.message||e.code)));else saveLocal();if(col==='orders')gcSched();render()}
 const list=c=>Object.values(S[c]);
 const DEF_TERMS=[{id:'q1',type:'qt',name:'Deposit 50%',text:'A 50% deposit is required to confirm the order. The balance is payable on the event day.'},
   {id:'i1',type:'inv',name:'现金 Cash',text:'Payment in cash upon delivery.'},
@@ -546,8 +584,8 @@ const owed=o=>{const rev=revenue(o);return rev?Math.max(0,Math.round((rev-paidAm
 function autoStatus(o){if(o.status==='Cancelled')return 'Cancelled';if(!o.date||missing(o).length)return 'Pending';const dep=num(o.deposit);if(dep&&paidAmt(o)<dep-0.009)return 'Pending';
   const td=todayStr();if(o.date<td)return 'Completed';if(o.date>td)return 'Confirmed';const n=new Date();const tm=/^(\d{1,2}):(\d{2})/.exec(o.time||'');return tm&&n.getHours()*60+n.getMinutes()>=+tm[1]*60+ +tm[2]?'Dispatched':'Preparing'}
 function syncStatus(){try{if(!ADM())return;const dd=DIRTY;let n=0;list('orders').forEach(o=>{if(o.statusAuto===false||o.status==='Cancelled')return;const a=autoStatus(o);if(a!==o.status){const c=clean(o);c.status=a;put('orders',c,true);n++}});DIRTY=dd;if(n&&!FORMVIEWS.includes(V.v)&&!typing())render()}catch(e){console.error(e)}}
-const calStale=o=>!!(o.calAt&&o.chg&&o.chg.at>o.calAt),buyStale=o=>!!(o.buyAt&&o.chg&&o.chg.at>o.buyAt);
-function tagChips(o){const st=calStale(o)||buyStale(o);return (o.calAt?'<span class="chip ok">📅 '+esc(t('tagCal'))+'</span>':'<span class="chip">'+esc(t('tagNoCal'))+'</span>')+(o.buyAt?'<span class="chip ok">🧾</span>':'')+(st?'<span class="chip pend">⚠ '+esc(t(o.chg.resched?'tagResch':'tagChg'))+'</span>':'')}
+const calStale=o=>!gcFor(o)&&!!(o.calAt&&o.chg&&o.chg.at>o.calAt),buyStale=o=>!!(o.buyAt&&o.chg&&o.chg.at>o.buyAt);
+function tagChips(o){const st=calStale(o)||buyStale(o);const g=GCS[o.id];return (gcFor(o)?(ADM()&&g&&!g.ok?'<span class="chip pend" title="'+esc(g.err||'')+'">⚠ '+esc(t('gcErr'))+'</span>':'<span class="chip ok">📅 '+esc(t('gcAuto'))+'</span>'):o.calAt?'<span class="chip ok">📅 '+esc(t('tagCal'))+'</span>':'<span class="chip">'+esc(t('tagNoCal'))+'</span>')+(o.buyAt?'<span class="chip ok">🧾</span>':'')+(st?'<span class="chip pend">⚠ '+esc(t(o.chg.resched?'tagResch':'tagChg'))+'</span>':'')}
 /* remember what changed after the order went into the calendar or the kitchen sheet was printed */
 function markChange(o){const old=S.orders[o.id];if(!old)return;if((old.status||'')!==(o.status||''))o.statusAuto=false;
   const lab=[],ch=(k,l)=>{if(JSON.stringify(old[k]??'')!==JSON.stringify(o[k]??''))lab.push(l)};const resch=(old.date||'')!==(o.date||'')||(old.time||'')!==(o.time||'');if(resch)lab.push(t('date')+' / '+t('time'));
@@ -743,6 +781,37 @@ function calBody(o){return staffText(o).replace(/\*/g,'')}
 function utcStamp(ms){return new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')}
 function gcalUrl(o){const st=calStart(o);if(st==null)return '';const s=set();const g=String(s.calGuests||'').split(/[\s,;，]+/).filter(x=>/@/.test(x));const cal=String(s.calSrc||'').trim();
   return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(calTitle(o))+'&dates='+utcStamp(st)+'/'+utcStamp(st+36e5)+'&details='+encodeURIComponent(calBody(o))+'&location='+encodeURIComponent(o.venue||'')+(g.length?'&add='+encodeURIComponent(g.join(',')):'')+(/@/.test(cal)?'&src='+encodeURIComponent(cal)+'&targ='+encodeURIComponent(cal):'')}
+/* ---------- Google Calendar auto-sync (cloud version, Edge Function "admin") ----------
+   Admin devices push changed orders to the shared calendar. Main company only, no prices. */
+const GC=()=>!!(window.TASTY_CLOUD_MODE&&window.tastyCloud&&window.tastyCloud.admin&&(S.settings.gcal||{}).on);
+const gcFor=o=>!!(o&&GC()&&!o.coId);
+const GCK='tasty-gcal-sent';
+let GCS=(()=>{try{return JSON.parse(localStorage.getItem(GCK)||'{}')||{}}catch(e){return {}}})();
+const gcSave=()=>{try{localStorage.setItem(GCK,JSON.stringify(GCS))}catch(e){}};
+let GCT=null,GCBUSY=false,GCREADY=false,GCSTOP=false;
+const hh=x=>{let h=5381;for(let i=0;i<x.length;i++)h=((h*33)^x.charCodeAt(i))>>>0;return h.toString(36)};
+const gcSince=()=>ymd(new Date(Date.now()-60*864e5));
+function gcEvent(o){if(o.status==='Cancelled'||o.coId)return {id:o.id,del:true};const st=calStart(o);if(st==null)return {id:o.id,del:true};
+  const keep=PL;PL=num(set().printLang)===2?2:1;
+  try{return {id:o.id,title:calTitle(o)+(o.status==='Pending'?' [Pending]':''),details:calBody(o),location:o.venue||'',start:new Date(st).toISOString(),end:new Date(st+36e5).toISOString()}}finally{PL=keep}}
+function gcSched(ms){if(!GCREADY||GCSTOP||!GC()||!ADM())return;clearTimeout(GCT);GCT=setTimeout(()=>gcRun(),ms??2500)}
+/* full: re-send every order and remove calendar events whose order is gone */
+async function gcRun(full){if(GCBUSY){if(!full)gcSched(4000);return null}if(!GC()||!ADM())return null;GCBUSY=true;
+  const out={n:0,fail:[],removed:0};
+  try{const since=gcSince(),todo=[],keep=[];
+    list('orders').forEach(o=>{if(!/^\d{4}-\d\d-\d\d$/.test(o.date||'')||o.date<since)return;const e=gcEvent(o),h=hh(JSON.stringify(e)),g=GCS[o.id];
+      if(!e.del)keep.push(o.id);if(full||!g||g.h!==h||!g.ok)todo.push([e,h])});
+    Object.keys(GCS).forEach(id=>{if(!S.orders[id])todo.push([{id,del:true},'gone'])});
+    for(let i=0;i<todo.length;i+=40){const part=todo.slice(i,i+40);
+      const r=await window.tastyCloud.admin('gcal_sync',{events:part.map(x=>x[0])});
+      (r.results||[]).forEach(x=>{const p=part.find(y=>y[0].id===x.id);if(!p)return;
+        if(p[1]==='gone'){if(x.ok)delete GCS[x.id];return}
+        GCS[x.id]={h:p[1],ok:!!x.ok,err:x.error||''};if(x.ok)out.n++;else out.fail.push(x.error||'?')})}
+    if(full){const r=await window.tastyCloud.admin('gcal_sync',{events:[],full:true,keep});out.removed=r.removed||0}
+    Object.keys(GCS).forEach(id=>{const o=S.orders[id];if(o&&o.date&&o.date<since)delete GCS[id]});gcSave()}
+  catch(e){out.err=e.message||String(e);if(e.status===409||e.status===404||e.status===403)GCSTOP=true;console.error('gcal',e)}
+  finally{GCBUSY=false}
+  if(out.n||out.fail.length||out.removed)remoteRender();return out}
 function loadJs(u){return new Promise((res,rej)=>{if(document.querySelector('script[src="'+u+'"]'))return res();const e=document.createElement('script');e.src=u;e.onload=res;e.onerror=()=>rej(new Error('load '+u));document.head.appendChild(e)})}
 async function exportPdf(name,el){if(!el)return;toast(t('pdfBusy'));
   try{await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
@@ -963,8 +1032,8 @@ function subOver(s,o){const mi=missing(o),req=reqList(o,t),hc=headcount(o),rev=r
   '<h3>'+esc(t('menu'))+'</h3><div class="scroll"><table><tbody>'+(o.items||[]).map((i,k)=>'<tr><td class="mute" style="width:28px">'+(k+1)+'</td><td><b>'+esc(i.name)+'</b>'+(i.nameZh&&LANG===0?'<br><span class="mute">'+esc(i.nameZh)+'</span>':'')+'</td><td class="n">'+(num(i.qty)?esc(i.qty)+' '+esc(i.unit||''):o.service==='round_table'?esc(o.tables||'?')+' '+esc(t('tables')):'<span class="pd">'+esc(t('tbc'))+'</span>')+'</td></tr>').join('')+'</tbody></table></div>'+
   (req.length?'<h3>'+esc(t('reqs'))+'</h3><ul>'+req.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'')+(o.invoiceNotes&&ADM()?'<p><b>'+esc(t('invNotes'))+':</b> '+esc(o.invoiceNotes)+'</p>':'')+
   (o.rawText?'<details><summary>'+esc(t('rawText'))+'</summary><pre style="white-space:pre-wrap">'+esc(o.rawText)+'</pre></details>':'')+
-  '<div class="panel" style="margin-top:14px"><b>'+esc(t('notifyTitle'))+'</b><p class="mute" style="margin:4px 0 10px">'+esc(t('notifyHint'))+'</p><div class="row"><a class="btn" id="aWa" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(staffText(o))+'" style="text-decoration:none;display:inline-flex;align-items:center">'+esc(t('waShare'))+'</a><button class="btn" id="bWa">'+esc(t('copyWa'))+'</button>'+(o.date?'<a class="btn" id="aCal" target="_blank" rel="noopener" href="'+esc(gcalUrl(o))+'" style="text-decoration:none;display:inline-flex;align-items:center">'+esc(t('gcal'))+'</a>':'')+'</div><textarea id="waTxt" hidden style="min-height:160px;margin-top:10px"></textarea></div>'+
-  (ADM()?'<div class="panel" style="margin-top:14px"><b>'+esc(t('tagsTitle'))+'</b><p class="mute" style="margin:4px 0 8px;font-size:13px">'+esc(t('tagsHint'))+'</p><div class="row" style="gap:16px"><label class="cb"><input type="checkbox" id="tgCal"'+(o.calAt?' checked':'')+'>📅 '+esc(t('tagCal'))+(o.calAt?' <span class="mute">('+esc(fmtD(ymd(new Date(o.calAt))).replace(/ \(.*/,''))+')</span>':'')+'</label><label class="cb"><input type="checkbox" id="tgBuy"'+(o.buyAt?' checked':'')+'>🧾 '+esc(t('tagBuy'))+(o.buyAt?' <span class="mute">('+esc(fmtD(ymd(new Date(o.buyAt))).replace(/ \(.*/,''))+')</span>':'')+'</label></div>'+
+  '<div class="panel" style="margin-top:14px"><b>'+esc(t('notifyTitle'))+'</b><p class="mute" style="margin:4px 0 10px">'+esc(t('notifyHint'))+'</p><div class="row"><a class="btn" id="aWa" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(staffText(o))+'" style="text-decoration:none;display:inline-flex;align-items:center">'+esc(t('waShare'))+'</a><button class="btn" id="bWa">'+esc(t('copyWa'))+'</button>'+(gcFor(o)?'<a class="btn" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r/search?q='+encodeURIComponent(o.no||o.customer||'')+'" style="text-decoration:none;display:inline-flex;align-items:center">📅 '+esc(t('gcOpen'))+'</a>':o.date?'<a class="btn" id="aCal" target="_blank" rel="noopener" href="'+esc(gcalUrl(o))+'" style="text-decoration:none;display:inline-flex;align-items:center">'+esc(t('gcal'))+'</a>':'')+'</div><textarea id="waTxt" hidden style="min-height:160px;margin-top:10px"></textarea></div>'+
+  (ADM()?'<div class="panel" style="margin-top:14px"><b>'+esc(t('tagsTitle'))+'</b><p class="mute" style="margin:4px 0 8px;font-size:13px">'+esc(t('tagsHint'))+'</p><div class="row" style="gap:16px">'+(gcFor(o)?'':'<label class="cb"><input type="checkbox" id="tgCal"'+(o.calAt?' checked':'')+'>📅 '+esc(t('tagCal'))+(o.calAt?' <span class="mute">('+esc(fmtD(ymd(new Date(o.calAt))).replace(/ \(.*/,''))+')</span>':'')+'</label>')+'<label class="cb"><input type="checkbox" id="tgBuy"'+(o.buyAt?' checked':'')+'>🧾 '+esc(t('tagBuy'))+(o.buyAt?' <span class="mute">('+esc(fmtD(ymd(new Date(o.buyAt))).replace(/ \(.*/,''))+')</span>':'')+'</label></div>'+
    (calStale(o)?'<div class="pendbox" style="margin-top:8px">'+esc(o.chg.cancel?t('calCancel'):t('staleCal',{x:o.chg.what.join('、')}))+' <a class="btn sm" target="_blank" rel="noopener" style="text-decoration:none" href="https://calendar.google.com/calendar/r/search?q='+encodeURIComponent(o.customer||o.no||'')+'">'+esc(t('calFind'))+'</a> <button class="btn sm" id="okCal">'+esc(t('markDone'))+'</button></div>':'')+(buyStale(o)?'<div class="pendbox" style="margin-top:8px">'+esc(t('staleBuy',{x:o.chg.what.join('、')}))+' <button class="btn sm" id="okBuy">'+esc(t('markDone'))+'</button></div>':'')+'</div>':'')+
   (ADM()?'<div class="row" style="margin-top:14px"><button class="btn sm warn" id="bDel">'+esc(t('delete'))+'</button></div>':'');
   if($('#bFix'))$('#bFix').onclick=()=>go({v:'orderedit',draft:clean(o)});
@@ -1327,14 +1396,65 @@ function vPrice(m){const rs=list('pricebook').sort((a,b)=>String(a.name||'').loc
     try{const r=await sample.json('You are pricing advisor for a Malaysian catering / buffet business. List 18-24 common kinds of catering dishes the way an economy-rice (nasi campur / 经济饭) stall groups them by main ingredient and cooking style (for example beef dish, mutton dish, chicken dish, fried chicken, fish dish, prawn dish, squid, vegetable dish, egg dish, tofu, plain rice, fried rice / nasi lemak, fried noodles / bihun, soup, fruit, kuih, dessert, hot drink, cold drink). For each give a realistic current Malaysian catering SELLING price for one person\'s portion in RM (not cost), and a short note with example dishes. Name each in English plus Chinese, like "Beef dish 牛肉菜". Skip anything already in this list: '+JSON.stringify(list('pricebook').map(x=>x.name))+'\nReply JSON only: {"items":[{"name":string,"price":number,"note":string}]}',{modelTier:'default'});
       let n=0;(r&&r.items||[]).forEach(x=>{if(!x||!x.name||num(x.price)==null||list('pricebook').some(y=>norm(y.name)===norm(x.name)))return;put('pricebook',{id:uid(),name:String(x.name),price:String(num(x.price)),note:String(x.note||''),src:'ai'},true);n++});toast(t('pbAdded',{n}));render()}
     catch(e){b.disabled=false;msg.textContent=t('aiFail')+(e.message||e.code)}}}
-/* calendar feed link (cloud version): Google Calendar subscribes to it and picks up orders by itself */
-function calPanel(){const tok=(S.settings.main||{}).calToken;
-  if(!window.TASTY_CLOUD_MODE||!window.TASTY_CLOUD)return '<div class="panel" style="margin-top:12px"><b>'+esc(t('calTitle'))+'</b><p class="mute">'+esc(t('calCloud'))+'</p></div>';
-  const url=tok?String(window.TASTY_CLOUD.url).replace(/\/$/,'')+'/functions/v1/calendar?t='+tok:'';
-  return '<div class="panel" style="margin-top:12px"><b>'+esc(t('calTitle'))+'</b>'+(url?'<div class="row" style="margin-top:8px;flex-wrap:nowrap"><input id="calUrl" readonly value="'+esc(url)+'"><button class="btn sm pri" id="calCp">'+esc(t('copy'))+'</button></div>':'')+'<p class="mute" style="font-size:13px">'+esc(t('calHint'))+'</p><button class="btn sm'+(url?' warn':' pri')+'" id="calMk">'+esc(t(url?'calNew':'calMake'))+'</button></div>'}
-function calWire(){const mk=$('#calMk');if(mk)mk.onclick=()=>{const a=new Uint8Array(18);crypto.getRandomValues(a);const tok=[...a].map(x=>x.toString(16).padStart(2,'0')).join('');
-    const cur=clean(S.settings.main||{});put('settings',{...cur,id:'main',calToken:tok});if(V.sd)V.sd.calToken=tok};
-  const cp=$('#calCp');if(cp)cp.onclick=()=>{const i=$('#calUrl');i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>toast(t('copied')),()=>{try{document.execCommand('copy');toast(t('copied'))}catch(e){}})}}
+/* ---------- settings panels: Google Calendar connection + staff accounts (cloud, admin) ---------- */
+let GCCALS=null,GCMSG='';
+const gcRedirect=()=>location.origin+'/';
+function gcFail(e){return e&&e.status===404?t('gcNoFn'):(e&&e.message)||String(e)}
+function gcDraw(){const b=$('#gcBox');if(!b)return;
+  if(!window.TASTY_CLOUD_MODE){b.innerHTML='<b>'+esc(t('gcTitle'))+'</b><p class="mute">'+esc(t('calCloud'))+'</p>';return}
+  const g=S.settings.gcal||{},on=GC();
+  let h='<b>'+esc(t('gcTitle'))+'</b><p class="mute" style="font-size:13px;margin:4px 0 8px">'+esc(t('gcHint'))+'</p>';
+  if(GCCALS)h+='<p>'+esc(t('gcPick'))+'</p>'+GCCALS.map((c,k)=>'<label class="cb" style="display:flex;margin:4px 0"><input type="radio" name="gcCal" value="'+k+'"'+((/tasty/i.test(c.name)&&!GCCALS.slice(0,k).some(x=>/tasty/i.test(x.name)))?' checked':'')+'> '+esc(c.name)+(c.primary?' <span class="mute">('+esc(c.id)+')</span>':'')+'</label>').join('')+'<div class="row" style="margin-top:8px"><button class="btn pri sm" id="gcUse">'+esc(t('gcUse'))+'</button></div>';
+  else if(on){const bad=Object.values(GCS).filter(x=>!x.ok);
+    h+='<div class="okbox">✅ '+esc(t('gcOnTxt',{x:g.calName||'?'}))+(g.account?'<br><span class="mute" style="font-size:13px">'+esc(t('gcAcct',{x:g.account}))+'</span>':'')+'</div>'+
+      (bad.length?'<div class="pendbox" style="margin-top:8px">'+esc(t('gcFails',{n:bad.length,x:[...new Set(bad.map(x=>x.err))].join('; ')}))+'</div>':'')+
+      '<div class="row" style="margin-top:8px"><button class="btn sm pri" id="gcAll">'+esc(t('gcResync'))+'</button><button class="btn sm" id="gcChg">'+esc(t('gcChange'))+'</button><a class="btn sm" target="_blank" rel="noopener" style="text-decoration:none" href="https://calendar.google.com/">'+esc(t('gcOpen'))+'</a><span class="sp"></span><button class="btn sm warn" id="gcOff">'+esc(t('gcOff'))+'</button></div>'}
+  else h+=(g.err==='reauth'?'<div class="pendbox">'+esc(t('gcReauth'))+'</div>':'')+'<div class="row" style="margin-top:8px"><button class="btn pri" id="gcCon">'+esc(t('gcConnect'))+'</button></div>';
+  h+='<p class="mute" id="gcMsg" style="font-size:13px;margin:8px 0 0">'+esc(GCMSG)+'</p>';b.innerHTML=h;
+  const busy=m=>{GCMSG=m||t('gcBusy');const x=$('#gcMsg');if(x)x.textContent=GCMSG;b.querySelectorAll('button').forEach(y=>y.disabled=true)};
+  const done=m=>{GCMSG=m||'';gcDraw()};
+  const con=$('#gcCon');if(con)con.onclick=async()=>{busy();try{const st=await window.tastyCloud.admin('gcal_status');if(!st.ready)return done(t('gcNotReady'));
+      const a=new Uint8Array(16);crypto.getRandomValues(a);const state=[...a].map(x=>x.toString(16).padStart(2,'0')).join('');sessionStorage.setItem('tasty-gc-state',state);
+      const r=await window.tastyCloud.admin('gcal_auth_url',{redirect:gcRedirect(),state});location.href=r.url}catch(e){done(gcFail(e))}};
+  const use=$('#gcUse');if(use)use.onclick=async()=>{const k=b.querySelector('input[name=gcCal]:checked');if(!k)return;const c=GCCALS[+k.value];busy();
+    try{await window.tastyCloud.admin('gcal_use',{calId:c.id,calName:c.name});S.settings.gcal={...(S.settings.gcal||{}),on:true,calName:c.name,err:''};GCCALS=null;GCSTOP=false;GCS={};gcSave();
+      const r=await gcRun(true);done(r&&r.err?r.err:t('gcDone',{n:r?r.n:0})+(r&&r.removed?t('gcRemoved',{n:r.removed}):''))}catch(e){done(gcFail(e))}};
+  const all=$('#gcAll');if(all)all.onclick=async()=>{busy();GCSTOP=false;const r=await gcRun(true);done(!r?'':r.err?r.err:t('gcDone',{n:r.n})+(r.removed?t('gcRemoved',{n:r.removed}):'')+(r.fail.length?' · '+t('gcFails',{n:r.fail.length,x:[...new Set(r.fail)].join('; ')}):''))};
+  const chg=$('#gcChg');if(chg)chg.onclick=async()=>{busy();try{GCCALS=(await window.tastyCloud.admin('gcal_calendars')).calendars;done('')}catch(e){done(gcFail(e))}};
+  const off=$('#gcOff');if(off)off.onclick=()=>confirmBox(t('gcOffQ'),async()=>{busy();try{await window.tastyCloud.admin('gcal_disconnect');S.settings.gcal={on:false};GCS={};gcSave();done('')}catch(e){done(gcFail(e))}})}
+/* coming back from Google's consent page: ?code=…&state=… */
+const GCRET=(()=>{try{const u=new URL(location.href),code=u.searchParams.get('code'),st=u.searchParams.get('state'),er=u.searchParams.get('error');if(!st&&!er)return null;
+  window.history.replaceState(null,'',location.pathname);const ok=!!code&&st===sessionStorage.getItem('tasty-gc-state');sessionStorage.removeItem('tasty-gc-state');return ok?{code}:{bad:1}}catch(e){return null}})();
+async function gcReturn(){if(!GCRET||!window.TASTY_CLOUD_MODE)return;V={v:'settings'};GCMSG=GCRET.bad?t('gcBad'):t('gcBusy');render();if(GCRET.bad)return;
+  try{GCCALS=(await window.tastyCloud.admin('gcal_exchange',{code:GCRET.code,redirect:gcRedirect()})).calendars;GCMSG=''}catch(e){GCMSG=gcFail(e)}gcDraw();const b=$('#gcBox');if(b)b.scrollIntoView({block:'center'})}
+
+let STF=null,STFMSG='';
+function stfDraw(){const b=$('#stfBox');if(!b)return;
+  if(!STF){b.innerHTML='<b>'+esc(t('stfTitle'))+'</b><p class="mute">'+esc(STFMSG||t('stfLoad'))+'</p>';if(!STFMSG)stfLoad();return}
+  const rl=r=>t(r==='admin'?'roleAdmin':'staffRole');
+  b.innerHTML='<div class="row"><b>'+esc(t('stfTitle'))+'</b><span class="sp"></span><button class="btn sm" id="stfRe">'+esc(t('stfRefresh'))+'</button></div><p class="mute" style="font-size:13px;margin:4px 0 8px">'+esc(t('stfHint'))+'</p>'+
+    '<div class="scroll"><table class="stack"><thead><tr><th>'+esc(t('stfEmail'))+'</th><th>'+esc(t('stfRole'))+'</th><th>'+esc(t('status'))+'</th><th>'+esc(t('stfLast'))+'</th><th></th></tr></thead><tbody>'+
+    STF.sort((a,c)=>(a.banned-c.banned)||String(a.email).localeCompare(String(c.email))).map(u=>'<tr data-u="'+esc(u.id)+'"'+(u.banned?' style="opacity:.6"':'')+'><td data-l="'+esc(t('stfEmail'))+'"><b>'+esc(u.email)+'</b>'+(u.me?' '+esc(t('stfMe')):'')+(u.name?'<br><span class="mute">'+esc(u.name)+'</span>':'')+'</td>'+
+      '<td data-l="'+esc(t('stfRole'))+'">'+(u.me?esc(rl(u.role)):'<select data-role style="width:auto">'+['staff','admin'].map(r=>'<option value="'+r+'"'+(u.role===r?' selected':'')+'>'+esc(rl(r))+'</option>').join('')+'</select>')+'</td>'+
+      '<td data-l="'+esc(t('status'))+'"><span class="chip'+(u.banned?' pend':' ok')+'">'+esc(t(u.banned?'stfBanned':'stfActive'))+'</span></td>'+
+      '<td data-l="'+esc(t('stfLast'))+'">'+esc(u.lastIn?fmtD(ymd(new Date(u.lastIn))).replace(/ \(.*/,''):t('stfNever'))+'</td>'+
+      '<td><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-pw>'+esc(t('stfResetPw'))+'</button>'+(u.me?'':'<button class="btn sm'+(u.banned?'':' warn')+'" data-ban>'+esc(t(u.banned?'stfUnban':'stfBan'))+'</button><button class="btn sm warn" data-del>'+esc(t('stfDel'))+'</button>')+'</div></td></tr>').join('')+'</tbody></table></div>'+
+    '<h3>'+esc(t('stfAdd'))+'</h3><div class="fgrid"><label class="f">'+esc(t('stfEmail'))+'<input id="nsE" type="email" autocomplete="off"></label><label class="f">'+esc(t('stfName'))+'<input id="nsN" autocomplete="off"></label><label class="f">'+esc(t('stfPw'))+'<input id="nsP" type="text" autocomplete="new-password"></label><label class="f">'+esc(t('stfRole'))+'<select id="nsR"><option value="staff">'+esc(t('staffRole'))+'</option><option value="admin">'+esc(t('roleAdmin'))+'</option></select></label></div>'+
+    '<div class="row" style="margin-top:8px"><button class="btn pri sm" id="nsAdd">'+esc(t('stfAdd'))+'</button><span class="mute" id="stfMsg">'+esc(STFMSG)+'</span></div>';
+  const act=async(body,msgOk)=>{const m=$('#stfMsg');if(m)m.textContent=t('gcBusy');b.querySelectorAll('button,select').forEach(y=>y.disabled=true);
+    try{await window.tastyCloud.admin('staff_update',body);STFMSG=msgOk||t('stfDone')}catch(e){STFMSG=gcFail(e)}await stfLoad(true)};
+  $('#stfRe').onclick=()=>{STFMSG='';stfLoad(true)};
+  b.querySelectorAll('tr[data-u]').forEach(tr=>{const u=STF.find(x=>x.id===tr.dataset.u);
+    const r=tr.querySelector('[data-role]');if(r)r.onchange=()=>{const v=r.value;if(v==='admin')confirmBox(t('stfAdmQ',{x:u.email}),()=>act({id:u.id,role:'admin'}),()=>{r.value=u.role});else act({id:u.id,role:'staff'})};
+    tr.querySelector('[data-pw]').onclick=()=>pwBox(t('stfPwQ',{x:u.email}),p=>act({id:u.id,password:p}));
+    const bn=tr.querySelector('[data-ban]');if(bn)bn.onclick=()=>u.banned?act({id:u.id,banned:false}):confirmBox(t('stfBanQ',{x:u.email}),()=>act({id:u.id,banned:true}));
+    const dl=tr.querySelector('[data-del]');if(dl)dl.onclick=()=>confirmBox(t('stfDelQ',{x:u.email}),async()=>{try{await window.tastyCloud.admin('staff_delete',{id:u.id});STFMSG=t('stfDone')}catch(e){STFMSG=gcFail(e)}stfLoad(true)})});
+  $('#nsAdd').onclick=async()=>{const e=$('#nsE').value.trim(),p=$('#nsP').value;if(!/@/.test(e))return $('#nsE').focus();if(p.length<8){$('#stfMsg').textContent=t('stfPwShort');return}
+    $('#nsAdd').disabled=true;$('#stfMsg').textContent=t('gcBusy');
+    try{await window.tastyCloud.admin('staff_add',{email:e,name:$('#nsN').value.trim(),password:p,role:$('#nsR').value});STFMSG=t('stfDone')+': '+e;await stfLoad(true)}catch(er){$('#nsAdd').disabled=false;$('#stfMsg').textContent=gcFail(er)}}}
+async function stfLoad(redraw){try{STF=(await window.tastyCloud.admin('staff_list')).users||[]}catch(e){STF=null;STFMSG=gcFail(e)}stfDraw()}
+function pwBox(msg,ok){const d=document.createElement('div');d.className='ov';d.innerHTML='<div class="ovin"><p>'+esc(msg)+'</p><input type="text" autocomplete="new-password" style="width:100%;box-sizing:border-box"><p class="mute" style="font-size:13px;min-height:18px;margin:6px 0 0"></p><div class="row"><span class="sp"></span><button class="btn" data-n>'+esc(t('cancel'))+'</button><button class="btn pri" data-y>'+esc(t('ok'))+'</button></div></div>';
+  const i=d.querySelector('input');d.querySelector('[data-n]').onclick=()=>d.remove();d.querySelector('[data-y]').onclick=()=>{if(i.value.length<8){d.querySelectorAll('p')[1].textContent=t('stfPwShort');return}d.remove();ok(i.value)};document.body.append(d);i.focus()}
 function vSettings(m){if(!ADM()){m.innerHTML=acctHtml();acctWire();return}if(!V.sd)V.sd=clean(set());const st=V.sd;
   const F=(id,k,v,ta)=>'<label class="f">'+esc(t(k))+(ta?'<textarea data-sf="'+id+'" style="min-height:90px">'+esc(v)+'</textarea>':'<input data-sf="'+id+'" value="'+esc(v)+'">')+'</label>';
   const termList=ty=>st.terms.map((x,k)=>x.type!==ty?'':'<div class="term" data-tk="'+k+'"><div class="row"><input data-tf="name" value="'+esc(x.name)+'" style="max-width:260px" aria-label="'+esc(t('termName'))+'">'+(ty==='tc'?'<label class="cb"><input type="checkbox" data-ton'+(x.on!==false?' checked':'')+'>'+esc(t('tcOn'))+'</label>':'<label class="cb"><input type="radio" name="def_'+ty+'" data-tdef'+((ty==='qt'?st.defQt:st.defInv)===x.id?' checked':'')+'>'+esc(t('isDefault'))+'</label>')+'<span class="sp"></span><button class="btn sm warn" data-tdel="'+k+'">×</button></div><textarea data-tf="text" style="margin-top:6px;min-height:60px" aria-label="'+esc(t('termText'))+'">'+esc(x.text)+'</textarea></div>').join('');
@@ -1347,8 +1467,8 @@ function vSettings(m){if(!ADM()){m.innerHTML=acctHtml();acctWire();return}if(!V.
   '<div><b>'+esc(t('stampTitle'))+'</b><div class="imgbox">'+(okImg(st.stamp)?'<img src="'+esc(st.stamp)+'" alt="stamp">':'')+'</div><div class="row"><button class="btn sm" id="stUp">'+esc(t('uploadStamp'))+'</button>'+(st.stamp?'<button class="btn sm warn" id="stRm">'+esc(t('removeX'))+'</button>':'')+'</div><p class="mute">'+esc(t('stampHint'))+'</p>'+F('stampSize','stampSize',st.stampSize||100)+'</div></div></div>'+
   '<div class="panel" style="margin-top:12px"><b>'+esc(t('coTitle'))+'</b><p class="mute" style="font-size:13px">'+esc(t('coHint'))+'</p>'+(st.companies||[]).map((c,k)=>'<div class="term" data-co="'+k+'"><div class="fgrid">'+[['business','bizName'],['regNo','regNo'],['phone','phone'],['email','email']].map(([f,l])=>'<label class="f">'+esc(t(l))+'<input data-cf="'+f+'" value="'+esc(c[f])+'"></label>').join('')+'</div><div class="fgrid" style="margin-top:8px">'+[['address','address'],['bank','bank']].map(([f,l])=>'<label class="f">'+esc(t(l))+'<textarea data-cf="'+f+'" style="min-height:70px">'+esc(c[f])+'</textarea></label>').join('')+'</div>'+
    '<div class="imgs">'+[['logo','logo','uploadLogo'],['stamp','stampTitle','uploadStamp']].map(([f,l,b])=>'<div><b>'+esc(t(l))+'</b><div class="imgbox">'+(okImg(c[f])?'<img src="'+esc(c[f])+'" alt="">':'')+'</div><div class="row"><button class="btn sm" data-cup="'+k+':'+f+'">'+esc(t(b))+'</button>'+(c[f]?'<button class="btn sm warn" data-crm="'+k+':'+f+'">'+esc(t('removeX'))+'</button>':'')+'</div></div>').join('')+'</div><div class="fgrid" style="margin-top:8px"><label class="f">'+esc(t('coCode'))+'<input data-cf="code" maxlength="6" placeholder="TFC" value="'+esc(c.code||'')+'"></label><label class="f">'+esc(t('coSigName'))+'<input data-cf="sigName" value="'+esc(c.sigName)+'"></label><label class="f">'+esc(t('stampSize'))+'<input data-cf="stampSize" type="number" min="40" max="250" step="10" value="'+esc(c.stampSize||100)+'"></label>'+['defQt','defInv'].map(f=>'<label class="f">'+esc(t('coTerms'))+' · '+esc(t(f==='defQt'?'doc_qt':'doc_inv'))+'<select data-cf="'+f+'"><option value="">'+esc(t('useDefault'))+'</option><option value="none"'+(c[f]==='none'?' selected':'')+'>'+esc(t('noTerms'))+'</option>'+st.terms.filter(x=>x.type!=='tc').map(x=>'<option value="'+esc(x.id)+'"'+(c[f]===x.id?' selected':'')+'>'+esc(x.name||x.text.slice(0,30))+'</option>').join('')+'</select></label>').join('')+'<label class="cb" style="align-self:end;padding-bottom:10px"><input type="checkbox" data-cfb="hideFoot"'+(c.hideFoot?'':' checked')+'>'+esc(t('coFoot'))+'</label></div><div class="row" style="margin:8px 0;align-items:end"><label class="f" style="max-width:300px">'+esc(t('coStyle'))+'<select data-cf="style">'+['classic','center','band'].map(v=>'<option value="'+v+'"'+((c.style||'classic')===v?' selected':'')+'>'+esc(t('sty_'+v))+'</option>').join('')+'</select></label><label class="f" style="width:110px">'+esc(t('coColor'))+'<input type="color" data-cf="color" value="'+esc(/^#[0-9a-f]{6}$/i.test(c.color||'')?c.color:'#1d5f8a')+'" style="height:42px;padding:2px"></label></div><button class="btn sm warn" data-codel="'+k+'">'+esc(t('coDel'))+'</button></div>').join('')+'<button class="btn sm" id="coAdd">'+esc(t('coAdd'))+'</button></div>'+
-  '<div class="panel" style="margin-top:12px"><b>'+esc(t('calBtnSet'))+'</b><div class="fgrid" style="margin-top:8px">'+F('calGuests','calGuests',st.calGuests||'',1)+F('calSrc','calSrc',st.calSrc||'')+'</div><p class="mute" style="font-size:13px">'+esc(t('calBtnHint'))+'</p></div>'+
-  calPanel()+'<div class="panel" style="margin-top:12px"><b>'+esc(t('termsTitle'))+'</b><p class="mute">'+esc(t('termName'))+' / '+esc(t('termText'))+'</p><h3>'+esc(t('qtTermsH'))+'</h3>'+termList('qt')+'<button class="btn sm" data-tadd="qt">'+esc(t('addTerm'))+'</button><h3>'+esc(t('invTermsH'))+'</h3>'+termList('inv')+'<button class="btn sm" data-tadd="inv">'+esc(t('addTerm'))+'</button>'+
+  '<div class="panel" style="margin-top:12px" id="gcBox"></div>'+(window.TASTY_CLOUD_MODE?'<div class="panel" style="margin-top:12px" id="stfBox"></div>':'')+
+  '<div class="panel" style="margin-top:12px'+(GC()?';display:none':'')+'"><b>'+esc(t('calBtnSet'))+'</b>'+(window.TASTY_CLOUD_MODE?'<p class="mute" style="font-size:13px;margin:4px 0 0">'+esc(t('gcManual'))+'</p>':'')+'<div class="fgrid" style="margin-top:8px">'+F('calGuests','calGuests',st.calGuests||'',1)+F('calSrc','calSrc',st.calSrc||'')+'</div><p class="mute" style="font-size:13px">'+esc(t('calBtnHint'))+'</p></div>'+'<div class="panel" style="margin-top:12px"><b>'+esc(t('termsTitle'))+'</b><p class="mute">'+esc(t('termName'))+' / '+esc(t('termText'))+'</p><h3>'+esc(t('qtTermsH'))+'</h3>'+termList('qt')+'<button class="btn sm" data-tadd="qt">'+esc(t('addTerm'))+'</button><h3>'+esc(t('invTermsH'))+'</h3>'+termList('inv')+'<button class="btn sm" data-tadd="inv">'+esc(t('addTerm'))+'</button>'+
   '<h3>'+esc(t('defByType'))+'</h3><p class="mute" style="font-size:13px">'+esc(t('defByHint'))+'</p><div class="scroll"><table><tbody>'+['private','company','gov'].map(ct=>'<tr><td><b>'+esc(t('cty_'+ct))+'</b></td>'+['qt','inv'].map(k=>'<td><label class="f">'+esc(t(k==='qt'?'doc_qt':'doc_inv'))+'<select data-dbt="'+ct+'|'+k+'"><option value="">'+esc(t('useDefault'))+'</option><option value="none"'+(((st.defBy||{})[ct]||{})[k]==='none'?' selected':'')+'>'+esc(t('noTerms'))+'</option>'+st.terms.filter(x=>x.type!=='tc').map(x=>'<option value="'+esc(x.id)+'"'+(((st.defBy||{})[ct]||{})[k]===x.id?' selected':'')+'>'+esc(x.name||x.text.slice(0,30))+'</option>').join('')+'</select></label></td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
   '<h3>'+esc(t('tcTermsH'))+'</h3>'+termList('tc')+'<button class="btn sm" data-tadd="tc">'+esc(t('addTerm'))+'</button></div>'+
   '<div class="panel" style="margin-top:12px"><b>'+esc(t('cutOpts'))+'</b><p class="mute">'+esc(t('cutOptsHint'))+'</p><div class="row" style="gap:8px;flex-wrap:wrap">'+(Array.isArray(st.cutleryList)?st.cutleryList:CUTS).map((c,k)=>'<span class="chip" style="display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:16px;padding:4px 6px 4px 12px">'+esc(t(c))+'<button class="btn sm warn" data-cdel="'+k+'" aria-label="'+esc(t('del'))+'">×</button></span>').join('')+'</div><div class="row" style="margin-top:8px"><input id="cutNew" placeholder="'+esc(t('cutNewPh'))+'" style="max-width:260px"><button class="btn sm" id="cutAdd">'+esc(t('addRow'))+'</button></div></div>'+
@@ -1364,7 +1484,7 @@ function vSettings(m){if(!ADM()){m.innerHTML=acctHtml();acctWire();return}if(!V.
     m.querySelectorAll('[data-co]').forEach(el=>{const c=st.companies[+el.dataset.co];el.querySelectorAll('[data-cf]').forEach(i=>c[i.dataset.cf]=i.value.trim());const hf=el.querySelector('[data-cfb=hideFoot]');if(hf)c.hideFoot=!hf.checked});
     m.querySelectorAll('[data-dbt]').forEach(el=>{const [ct,k]=el.dataset.dbt.split('|');st.defBy=st.defBy||{};st.defBy[ct]=st.defBy[ct]||{};if(el.value)st.defBy[ct][k]=el.value;else delete st.defBy[ct][k]});
     st.extrasRows=[...m.querySelectorAll('[data-ek]')].map(el=>({name:el.querySelector('[data-ef=name]').value.trim(),per:el.querySelector('[data-ef=per]').value,qty:num(el.querySelector('[data-ef=qty]').value)||1,on:el.querySelector('[data-ef=on]').checked}))};
-  calWire();
+  gcDraw();stfDraw();
   m.querySelectorAll('[data-ssave]').forEach(b=>b.onclick=()=>{read();st.extrasRows=st.extrasRows.filter(x=>x.name);st.terms=st.terms.filter(x=>x.text||x.name);if(!okImg(st.logo)&&!String(st.business||'').trim())st.business='Tasty Catering';const o={...st,id:'main'};delete o.qtTerms;delete o.invTerms;delete o.always;if(window.TASTY_CLOUD_MODE){put('settings',{id:sigKey(),sig:o.sig||'',sigName:o.sigName||''},true);const mn=S.settings.main||{};o.sig=mn.sig||'';o.sigName=mn.sigName||''}put('settings',o,true);V.sd=null;toast(t('saved'));render()});
   m.querySelectorAll('[data-tadd]').forEach(b=>b.onclick=()=>{read();st.terms.push({id:'t'+uid(),type:b.dataset.tadd,name:'',text:''});render()});
   m.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{read();st.terms.splice(+b.dataset.tdel,1);render()});
@@ -1395,16 +1515,16 @@ function vSettings(m){if(!ADM()){m.innerHTML=acctHtml();acctWire();return}if(!V.
 $('#fileJson').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const j=JSON.parse(await f.text());const d=j.data||j;const n=COLS.reduce((s,c)=>s+Object.keys(d[c]||{}).length,0);
   confirmBox(t('importConfirm',{n}),()=>{COLS.forEach(c=>Object.values(d[c]||{}).forEach(x=>{if(x&&x.id)put(c,x,true)}));render();toast(t('imported')+' '+n)})}catch(err){toast(t('badFile'))}};
 
-function confirmBox(msg,ok){const d=document.createElement('div');d.className='ov';d.innerHTML='<div class="ovin"><p>'+esc(msg)+'</p><div class="row"><span class="sp"></span><button class="btn" data-n>'+esc(t('cancel'))+'</button><button class="btn pri" data-y>'+esc(t('ok'))+'</button></div></div>';
-  d.querySelector('[data-n]').onclick=()=>d.remove();d.querySelector('[data-y]').onclick=()=>{d.remove();ok()};document.body.append(d)}
+function confirmBox(msg,ok,no){const d=document.createElement('div');d.className='ov';d.innerHTML='<div class="ovin"><p>'+esc(msg)+'</p><div class="row"><span class="sp"></span><button class="btn" data-n>'+esc(t('cancel'))+'</button><button class="btn pri" data-y>'+esc(t('ok'))+'</button></div></div>';
+  d.querySelector('[data-n]').onclick=()=>{d.remove();if(no)no()};d.querySelector('[data-y]').onclick=()=>{d.remove();ok()};document.body.append(d)}
 
 /* ---------- boot ---------- */
 try{render()}catch(e){console.error(e)}
 (async()=>{const d=await (window.claude?.use?.('db')??null);if(!d)return;
   let first=true;const timer=setTimeout(()=>{if(first)toast('…')},10000);
   db=d;mode='db';const seen=new Set();
-  COLS.forEach(c=>db.collection(c).onSnapshot(snap=>{const o={};snap.docs.forEach(x=>o[x.id]={...clean(x.data()),id:x.id});S[c]=o;seen.add(c);if(seen.size===COLS.length&&first){first=false;clearTimeout(timer)}saveLocal();remoteRender()},e=>toast(t('saveFail')+(e.message||e.code))));
-  render();setTimeout(syncStatus,4000)})();
+  COLS.forEach(c=>db.collection(c).onSnapshot(snap=>{const o={};snap.docs.forEach(x=>o[x.id]={...clean(x.data()),id:x.id});S[c]=o;seen.add(c);if(seen.size===COLS.length&&first){first=false;clearTimeout(timer)}saveLocal();remoteRender();if(seen.has('orders')&&seen.has('settings')){GCREADY=true;if(c==='orders'||c==='settings')gcSched(c==='settings'?500:2500)}},e=>toast(t('saveFail')+(e.message||e.code))));
+  render();setTimeout(syncStatus,4000);gcReturn()})();
 setInterval(syncStatus,5*60e3);
 }
 </script>
