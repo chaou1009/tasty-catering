@@ -165,6 +165,21 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .paper .biz{font-size:11.5px;line-height:1.5;color:#333}
 .paper .biz b{font-size:15px;color:#111;display:block;margin-bottom:2px}
 .paper .rt{text-align:right;line-height:1.75;max-width:340px}
+.paper.sty-center .hd{grid-template-columns:1fr;justify-items:center;text-align:center;border-bottom:3px double #111;gap:10px}
+.paper.sty-center .bizw{align-items:center;max-width:none}
+.paper.sty-center .logo{object-position:center}
+.paper.sty-center .rt{text-align:center;max-width:none}
+.paper.sty-center .rt div{display:inline-block;margin:0 10px}
+.paper.sty-center h1{font-family:Georgia,"Times New Roman",serif;letter-spacing:.18em;font-weight:700;display:block;margin:4px 0 2px}
+.paper.sty-center th,.paper.sty-center td{border-left:0;border-right:0;border-color:#999}
+.paper.sty-center th{background:#fff;border-top:2px solid #111;border-bottom:2px solid #111;text-transform:uppercase;font-size:11.5px;letter-spacing:.06em}
+.paper.sty-band .hd{background:var(--acc,#1d5f8a);color:#fff;border:0;border-radius:6px;padding:16px 18px;margin:-4mm 0 22px}
+.paper.sty-band .hd .biz,.paper.sty-band .hd .biz b,.paper.sty-band .hd .rt b{color:#fff}
+.paper.sty-band .logo{background:#fff;border-radius:6px;padding:4px 8px}
+.paper.sty-band h1{font-size:26px}
+.paper.sty-band th{background:var(--acc,#1d5f8a);color:#fff;border-color:var(--acc,#1d5f8a)}
+.paper.sty-band td{border-color:#c9d3da}
+.paper.sty-band .lbl{color:var(--acc,#1d5f8a)}
 .paper table{border-collapse:collapse;width:100%;margin:8px 0 22px}
 .paper tr{page-break-inside:avoid}
 .paper th,.paper td{border:1px solid #444;padding:7px 9px;color:#111;font-size:12.5px;vertical-align:top}
@@ -288,6 +303,7 @@ rq_pack:['包装：{x}','Packing: {x}','Pembungkusan: {x}'],rq_child:['每份按
 calBtnSet:['「加入 Google 日历」按钮设定','“Add to Google Calendar” button','Butang “Tambah ke Google Calendar”'],calGuests:['固定邀请名单（员工电邮，每行一个）','Always invite (staff emails, one per line)','Sentiasa jemput (e-mel, satu sebaris)'],calSrc:['默认日历 ID','Default calendar ID','ID kalendar lalai'],
 calBtnHint:['日历 ID 在 Google 日历 → 那个日历旁的 ⋮ →「设置和共享」→ 往下到「集成日历」→「日历 ID」（通常是一串 …@group.calendar.google.com）。提醒时间请在同一个设置页的「活动通知」设好（例如 3 天、1 天、2 小时），之后每个活动都会自动套用。Google Meet 链接是 Google 日历自己加的：Google 日历设置 →「常规」→「活动设置」→ 关掉「自动添加 Google Meet 视频会议」。','Calendar ID: Google Calendar → ⋮ next to that calendar → Settings and sharing → Integrate calendar → Calendar ID (usually …@group.calendar.google.com). Set reminders in the same page under Event notifications (e.g. 3 days, 1 day, 2 hours) and every event gets them. Google Meet links are added by Google Calendar itself: Settings → General → Event settings → turn off adding Google Meet automatically.','ID kalendar: Google Calendar → ⋮ → Tetapan dan perkongsian → Integrasi kalendar.'],
 coTitle:['其他公司抬头','Other company letterheads','Kepala surat syarikat lain'],coHint:['每家公司各自的名称、SSM、地址、银行、Logo 和盖章。在订单的「打印文件」选用哪家公司出单，报价单、DO、发票、收据就会印那家公司的资料。签名仍用登入者自己的签名。','Each company’s own name, SSM, address, bank, logo and stamp. Pick the issuing company in an order’s Documents; quotation, DO, invoice and receipt then print that company’s details. The signature is still the signed-in person’s.','Butiran setiap syarikat. Pilih syarikat pengeluar dalam Dokumen pesanan.'],
+coStyle:['单据排版','Document layout','Susun atur dokumen'],sty_classic:['标准（左 Logo、右标题）','Standard (logo left, title right)','Standard'],sty_center:['居中（抬头置中、细线表格）','Centred (centred header, light table)','Tengah'],sty_band:['色带（彩色抬头、彩色表头）','Colour band (coloured header and table)','Jalur warna'],coColor:['主色','Accent colour','Warna utama'],
 coAdd:['+ 加公司','+ Add company','+ Tambah syarikat'],coMain:['主公司（上面的公司资料）','Main company (details above)','Syarikat utama'],coPick:['出单公司','Issuing company','Syarikat pengeluar'],coDel:['删除这家公司','Remove company','Buang syarikat'],
 rcDupNo:['单据编号 {x} 已录过','receipt no. {x} already recorded','no. resit {x} sudah direkod'],rcNo:['单据编号','Receipt / invoice no.','No. resit / invois'],rcDupT:['这几张已经录过，已自动跳过：','Already recorded, skipped automatically:','Sudah direkod, dilangkau:'],rcDupImg:['同一张图片','same image','imej sama'],rcDupBatch:['这次重复选了','picked twice in this batch','dipilih dua kali'],rcDupData:['同一供应商、同一天、同样的项目和金额（{x}）','same supplier, date, items and amounts ({x})','pembekal, tarikh, item dan jumlah sama ({x})'],rcDupOk:['知道了','OK','OK'],
 rcOf:['第 {x} / {n} 张','Receipt {x} of {n}','Resit {x} daripada {n}'],rcSkip:['跳过这张','Skip this one','Langkau'],
@@ -449,7 +465,8 @@ const set=()=>{const s=Object.assign({business:'Tasty Catering',regNo:'',address
   return s};
 let CO=null;
 /* render a document with the order's issuing company letterhead */
-const withCo=(o,f)=>{CO=o&&o.coId||null;try{return f()}finally{CO=null}};
+const withCo=(o,f)=>{CO=o&&o.coId||null;try{const h=f();const c=CO&&(set().companies||[]).find(x=>x.id===CO);const sty=c&&c.style||'classic';
+  return sty==='classic'?h:h.replace(/<div class="paper">/g,'<div class="paper sty-'+sty+'"'+(sty==='band'?' style="--acc:'+(/^#[0-9a-f]{6}$/i.test(c.color||'')?c.color:'#1d5f8a')+'"':'')+'>')}finally{CO=null}};
 const exOn=(o,x)=>o.extras&&x.name in o.extras?!!o.extras[x.name]:!!x.on;
 const okImg=u=>typeof u==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(u);
 
@@ -1276,7 +1293,7 @@ function vSettings(m){if(!ADM()){m.innerHTML=acctHtml();acctWire();return}if(!V.
   '<div style="margin-top:8px">'+F('sigName','sigName',st.sigName)+'</div></div>'+
   '<div><b>'+esc(t('stampTitle'))+'</b><div class="imgbox">'+(okImg(st.stamp)?'<img src="'+esc(st.stamp)+'" alt="stamp">':'')+'</div><div class="row"><button class="btn sm" id="stUp">'+esc(t('uploadStamp'))+'</button>'+(st.stamp?'<button class="btn sm warn" id="stRm">'+esc(t('removeX'))+'</button>':'')+'</div><p class="mute">'+esc(t('stampHint'))+'</p></div></div></div>'+
   '<div class="panel" style="margin-top:12px"><b>'+esc(t('coTitle'))+'</b><p class="mute" style="font-size:13px">'+esc(t('coHint'))+'</p>'+(st.companies||[]).map((c,k)=>'<div class="term" data-co="'+k+'"><div class="fgrid">'+[['business','bizName'],['regNo','regNo'],['phone','phone'],['email','email']].map(([f,l])=>'<label class="f">'+esc(t(l))+'<input data-cf="'+f+'" value="'+esc(c[f])+'"></label>').join('')+'</div><div class="fgrid" style="margin-top:8px">'+[['address','address'],['bank','bank']].map(([f,l])=>'<label class="f">'+esc(t(l))+'<textarea data-cf="'+f+'" style="min-height:70px">'+esc(c[f])+'</textarea></label>').join('')+'</div>'+
-   '<div class="imgs">'+[['logo','logo','uploadLogo'],['stamp','stampTitle','uploadStamp']].map(([f,l,b])=>'<div><b>'+esc(t(l))+'</b><div class="imgbox">'+(okImg(c[f])?'<img src="'+esc(c[f])+'" alt="">':'')+'</div><div class="row"><button class="btn sm" data-cup="'+k+':'+f+'">'+esc(t(b))+'</button>'+(c[f]?'<button class="btn sm warn" data-crm="'+k+':'+f+'">'+esc(t('removeX'))+'</button>':'')+'</div></div>').join('')+'</div><button class="btn sm warn" data-codel="'+k+'">'+esc(t('coDel'))+'</button></div>').join('')+'<button class="btn sm" id="coAdd">'+esc(t('coAdd'))+'</button></div>'+
+   '<div class="imgs">'+[['logo','logo','uploadLogo'],['stamp','stampTitle','uploadStamp']].map(([f,l,b])=>'<div><b>'+esc(t(l))+'</b><div class="imgbox">'+(okImg(c[f])?'<img src="'+esc(c[f])+'" alt="">':'')+'</div><div class="row"><button class="btn sm" data-cup="'+k+':'+f+'">'+esc(t(b))+'</button>'+(c[f]?'<button class="btn sm warn" data-crm="'+k+':'+f+'">'+esc(t('removeX'))+'</button>':'')+'</div></div>').join('')+'</div><div class="row" style="margin:8px 0;align-items:end"><label class="f" style="max-width:300px">'+esc(t('coStyle'))+'<select data-cf="style">'+['classic','center','band'].map(v=>'<option value="'+v+'"'+((c.style||'classic')===v?' selected':'')+'>'+esc(t('sty_'+v))+'</option>').join('')+'</select></label><label class="f" style="width:110px">'+esc(t('coColor'))+'<input type="color" data-cf="color" value="'+esc(/^#[0-9a-f]{6}$/i.test(c.color||'')?c.color:'#1d5f8a')+'" style="height:42px;padding:2px"></label></div><button class="btn sm warn" data-codel="'+k+'">'+esc(t('coDel'))+'</button></div>').join('')+'<button class="btn sm" id="coAdd">'+esc(t('coAdd'))+'</button></div>'+
   '<div class="panel" style="margin-top:12px"><b>'+esc(t('calBtnSet'))+'</b><div class="fgrid" style="margin-top:8px">'+F('calGuests','calGuests',st.calGuests||'',1)+F('calSrc','calSrc',st.calSrc||'')+'</div><p class="mute" style="font-size:13px">'+esc(t('calBtnHint'))+'</p></div>'+
   calPanel()+'<div class="panel" style="margin-top:12px"><b>'+esc(t('termsTitle'))+'</b><p class="mute">'+esc(t('termName'))+' / '+esc(t('termText'))+'</p><h3>'+esc(t('qtTermsH'))+'</h3>'+termList('qt')+'<button class="btn sm" data-tadd="qt">'+esc(t('addTerm'))+'</button><h3>'+esc(t('invTermsH'))+'</h3>'+termList('inv')+'<button class="btn sm" data-tadd="inv">'+esc(t('addTerm'))+'</button>'+
   '<h3>'+esc(t('defByType'))+'</h3><p class="mute" style="font-size:13px">'+esc(t('defByHint'))+'</p><div class="scroll"><table><tbody>'+['private','company','gov'].map(ct=>'<tr><td><b>'+esc(t('cty_'+ct))+'</b></td>'+['qt','inv'].map(k=>'<td><label class="f">'+esc(t(k==='qt'?'doc_qt':'doc_inv'))+'<select data-dbt="'+ct+'|'+k+'"><option value="">'+esc(t('useDefault'))+'</option><option value="none"'+(((st.defBy||{})[ct]||{})[k]==='none'?' selected':'')+'>'+esc(t('noTerms'))+'</option>'+st.terms.filter(x=>x.type!=='tc').map(x=>'<option value="'+esc(x.id)+'"'+(((st.defBy||{})[ct]||{})[k]===x.id?' selected':'')+'>'+esc(x.name||x.text.slice(0,30))+'</option>').join('')+'</select></label></td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
@@ -1306,7 +1323,7 @@ function vSettings(m){if(!ADM()){m.innerHTML=acctHtml();acctWire();return}if(!V.
   $('#lgUp').onclick=()=>{pickFor='logo';pk.click()};$('#stUp').onclick=()=>{pickFor='stamp';pk.click()};if($('#stRm'))$('#stRm').onclick=()=>{read();st.stamp='';render()};if($('#lgRm'))$('#lgRm').onclick=()=>{read();st.logo='';render()};
   if($('#sgRm'))$('#sgRm').onclick=()=>{read();st.sig='';render()};
   if($('#sgUp'))$('#sgUp').onclick=()=>{pickFor='sig';pk.click()};
-  $('#coAdd').onclick=()=>{read();st.companies=[...(st.companies||[]),{id:'co'+uid(),business:'',regNo:'',address:'',phone:'',email:'',bank:'',logo:'',stamp:''}];render()};
+  $('#coAdd').onclick=()=>{read();st.companies=[...(st.companies||[]),{id:'co'+uid(),style:['center','band','classic'][(st.companies||[]).length%3],color:'#1d5f8a',business:'',regNo:'',address:'',phone:'',email:'',bank:'',logo:'',stamp:''}];render()};
   m.querySelectorAll('[data-cup]').forEach(b=>b.onclick=()=>{read();pickFor='co:'+b.dataset.cup;pk.click()});
   m.querySelectorAll('[data-crm]').forEach(b=>b.onclick=()=>{read();const [k,f]=b.dataset.crm.split(':');st.companies[+k][f]='';render()});
   m.querySelectorAll('[data-codel]').forEach(b=>b.onclick=()=>{read();st.companies.splice(+b.dataset.codel,1);render()});
