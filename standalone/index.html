@@ -413,7 +413,18 @@ scanReceipt:['拍照 / 上传采购单据，AI 录入','Snap or upload a purchas
 saveAll:['全部保存','Save all','Simpan semua'],newTag:['新食材','new','baru'],include:['收录','Include','Masukkan'],
 autoQty:['自动填数量/单位','Auto-fill qty / unit','Isi kuantiti / unit'],autoQtyHint:['只填空白的：圆桌 = 桌数（汤 bowl、饮料 jug、其他 plate）；自助餐 = 人数 pax；打包 = 人数 pack','Fills blanks only: round table = tables (soup bowl, drinks jug, others plate); buffet = pax; packed = pax packs','Isi yang kosong sahaja: meja bulat = bilangan meja; bufet = pax; bungkus = pax'],cutOpts:['餐具选项','Cutlery options','Pilihan kutleri'],cutOptsHint:['订单编辑里的餐具勾选项。自己加的名字会照原样印在单据上，所以请用英文或马来文写（例如 Paper cup）。记得按保存。','Tick boxes shown under cutlery when editing an order. Your own names are printed as typed, so write them in English or Malay (e.g. Paper cup). Remember to save.','Kotak pilihan kutleri dalam pesanan. Nama sendiri dicetak seperti ditaip, jadi tulis dalam Bahasa Inggeris atau Melayu. Jangan lupa simpan.'],cutNewPh:['例如 Paper cup','e.g. Paper cup','cth. Cawan kertas'],autoWas:['自动算','auto','auto'],hiddenN:['已删除 {n} 项','{n} items removed','{n} item dibuang'],restore:['全部恢复','Restore all','Pulihkan'],leaveTitle:['还没保存','Not saved yet','Belum disimpan'],leaveMsg:['你改了的内容还没保存，要离开吗？','You have unsaved changes. Leave this page?','Ada perubahan belum disimpan. Tinggalkan halaman?'],leaveStay:['继续编辑','Keep editing','Teruskan'],leaveGo:['不保存，离开','Leave without saving','Tinggalkan'],viewErr:['这个页面出错了，请截图给 Claude。其他页面仍可使用。','This page hit an error. Please send a screenshot. Other pages still work.','Halaman ini ralat. Sila hantar tangkapan skrin.'],polish:['AI 整理文字（菜名、句子）','AI tidy names & wording','AI kemaskan nama & ayat'],polishing:['润色中…','Tidying…','Mengemas…'],
 P_actualPrep:['','Actual prepared','Disediakan sebenar'],P_estimate:['','System estimate','Anggaran sistem'],P_extraIng:['','Other ingredients','Bahan lain'],P_remarks:['','Remarks','Catatan'],
-
+updBtn:['📷 截图更新','📷 Update from screenshot','📷 Kemas kini dari skrin'],updTitle:['用新截图更新 {x}','Update {x} from a new screenshot','Kemas kini {x} dari tangkapan skrin baru'],
+updHint:['客户改了菜单、人数、日期或时间？把新的 WhatsApp 截图贴进来（Ctrl+V 或选择图片），也可以贴文字。AI 只找出改了什么，您勾选确认后才更新这张订单，不会新建订单。','Did the customer change the menu, pax, date or time? Paste the new WhatsApp screenshot (Ctrl+V or choose an image) or the text. AI only lists what changed; this order is updated after you confirm. No new order is created.','Pelanggan tukar menu, pax, tarikh atau masa? Tampal tangkapan skrin WhatsApp baru (Ctrl+V atau pilih imej) atau teksnya. AI hanya senaraikan perubahan; pesanan ini dikemas kini selepas anda sahkan. Tiada pesanan baru dibuat.'],
+updTextPh:['或在这里贴上客户的新讯息文字（可选）','Or paste the customer’s new message text here (optional)','Atau tampal teks mesej baru pelanggan di sini (pilihan)'],
+updRun:['AI 找出变动','Find changes with AI','Cari perubahan dengan AI'],updNeed:['请先贴上截图或文字。','Add a screenshot or text first.','Tambah tangkapan skrin atau teks dahulu.'],
+updMax:['一次最多读 4 张截图，只用前 4 张。','Up to 4 screenshots are read at a time; using the first 4.','Maksimum 4 tangkapan skrin sekali; guna 4 yang pertama.'],
+updEmpty:['变动会显示在这里，确认后才会改订单。','Changes will show here. The order changes only after you confirm.','Perubahan dipaparkan di sini. Pesanan hanya berubah selepas anda sahkan.'],
+updNone:['AI 没找到要改的地方。','AI found nothing to change.','AI tidak jumpa apa-apa untuk diubah.'],
+updChanges:['变动（取消勾选就不改）','Changes (untick to skip)','Perubahan (nyahtanda untuk langkau)'],updFrom:['原来','Before','Sebelum'],updTo:['改成','After','Selepas'],
+updAdd:['新增','Added','Ditambah'],updDel:['删除','Removed','Dibuang'],updMod:['修改','Changed','Diubah'],updSum:['AI 说明','AI summary','Ringkasan AI'],
+updApply:['确认更新这张订单','Update this order','Kemas kini pesanan ini'],updDone:['订单已更新','Order updated','Pesanan dikemas kini'],updPick:['勾选至少一项','Tick at least one change','Tanda sekurang-kurangnya satu'],
+updOther:['⚠ 这看起来是另一张订单（不同客户或活动）。确定是这张订单才更新。','⚠ This looks like a different order (another customer or event). Only update if it really is this order.','⚠ Ini nampak seperti pesanan lain (pelanggan atau acara lain). Kemas kini hanya jika betul pesanan ini.'],
+updAsNew:['改为新建订单','Import as a new order instead','Import sebagai pesanan baru'],
 };
 if(window.TASTY_STANDALONE)L.noAI=L.noAIsa;
 let LANG=1;try{const v=localStorage.getItem('tasty-lang');if(v!=null)LANG=+v;else LANG=0}catch(e){LANG=0}
@@ -510,7 +521,7 @@ const okImg=u=>typeof u==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(
 
 /* ---------- view state ---------- */
 let V={v:'home'};let held=false;
-const FORMVIEWS=['import','orderedit','recipe','settings'];
+const FORMVIEWS=['import','orderedit','recipe','settings','orderupd'];
 var DIRTY=false;
 /* leaving an edit page with unsaved changes asks first (in-page dialog: browser confirm() is blocked in some frames) */
 function askLeave(ok){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px';
@@ -892,7 +903,7 @@ function render(){document.documentElement.lang=['zh','en','ms'][LANG];
   $('#mode').textContent=(mode==='db'?t('modeDb'):t('modeLocal'))+(ADM()?'':' · '+t('staffRole'));
   document.querySelectorAll('#tabs button').forEach(b=>b.hidden=!ADM()&&!['home','buy','settings'].includes(b.dataset.v));if(!ADM()&&!['home','order','buy','settings'].includes(V.v))V.v='home';
   /* one bad record must never freeze the whole app: show the error instead of a stuck page */
-  try{({home:vHome,import:vImport,order:vOrder,orderedit:vOrderEdit,recipes:vRecipes,recipe:vRecipe,price:vPrice,cust:vCust,custedit:vCustEdit,buy:vBuy,report:vReport,settings:vSettings}[V.v]||vHome)($('#main'))}
+  try{({home:vHome,import:vImport,order:vOrder,orderupd:vOrderUpd,orderedit:vOrderEdit,recipes:vRecipes,recipe:vRecipe,price:vPrice,cust:vCust,custedit:vCustEdit,buy:vBuy,report:vReport,settings:vSettings}[V.v]||vHome)($('#main'))}
   catch(e){console.error(e);$('#main').innerHTML='<div class="pendbox">'+esc(t('viewErr'))+'<br><small>'+esc(e&&e.message||String(e))+'</small></div>'}}
 const dateBlock=s=>{const d=parseD(s);return '<div class="dblock">'+(d?'<div class="d">'+d.getDate()+'</div><div class="m">'+(LANG===0?(d.getMonth()+1)+'月':['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()])+'</div><div class="m">'+(LANG===0?'周':'')+WD[LANG][d.getDay()]+'</div>':'<div class="d">?</div><div class="m">'+esc(t('tbc'))+'</div>')+'</div>'};
 const qtyText=o=>o.service==='packed'?totalPacks(o)+' '+t('packs'):(headcount(o)||'?')+' '+t('pax');
@@ -993,12 +1004,12 @@ function vOrderEdit(m){const o=V.draft;
 
 function vOrder(m){const o=S.orders[V.id];if(!o){m.innerHTML='<p>'+esc(t('notFound'))+'</p>';return}
   const subs=ADM()?['over','check','docs','pay','calc','cost']:['over','check'];const sub=subs.includes(V.sub)?V.sub:'over';const mi=missing(o);
-  m.innerHTML='<div class="row"><button class="btn sm" id="bBack">'+esc(t('back'))+'</button><span class="sp"></span>'+(ADM()?'<select id="stSel" style="width:auto" aria-label="'+esc(t('status'))+'">'+STATUSES.map(k=>'<option value="'+k+'"'+(o.status===k?' selected':'')+'>'+esc(t('s_'+k))+'</option>').join('')+'</select>'+(o.statusAuto===false?'<span class="chip">'+esc(t('stManual'))+'</span><button class="btn sm" id="stAuto">'+esc(t('stBackAuto'))+'</button>':'<span class="chip ok" title="'+esc(t('stAutoHint'))+'">'+esc(t('stAuto'))+'</span>'):'<span class="chip">'+esc(t('s_'+o.status))+'</span>')+''+(ADM()?'<button class="btn sm" id="bEdit">'+esc(t('edit'))+'</button>':'')+'</div>'+
+  m.innerHTML='<div class="row"><button class="btn sm" id="bBack">'+esc(t('back'))+'</button><span class="sp"></span>'+(ADM()?'<select id="stSel" style="width:auto" aria-label="'+esc(t('status'))+'">'+STATUSES.map(k=>'<option value="'+k+'"'+(o.status===k?' selected':'')+'>'+esc(t('s_'+k))+'</option>').join('')+'</select>'+(o.statusAuto===false?'<span class="chip">'+esc(t('stManual'))+'</span><button class="btn sm" id="stAuto">'+esc(t('stBackAuto'))+'</button>':'<span class="chip ok" title="'+esc(t('stAutoHint'))+'">'+esc(t('stAuto'))+'</span>'):'<span class="chip">'+esc(t('s_'+o.status))+'</span>')+''+(ADM()?'<button class="btn sm" id="bUpd">'+esc(t('updBtn'))+'</button><button class="btn sm" id="bEdit">'+esc(t('edit'))+'</button>':'')+'</div>'+
   '<div class="ohead" style="margin-top:12px">'+dateBlock(o.date)+'<div><h2 style="margin:0">'+esc(o.customer||t('tbc'))+'</h2><div class="mute"><span class="num">'+esc(o.no)+'</span> · '+esc(fmtT(o.time)||'?')+' · '+esc(qtyText(o))+(mi.length?' · <span class="chip pend">'+mi.length+' '+esc(t('pendingN'))+'</span>':'')+'</div><div class="row" style="gap:6px;margin-top:6px">'+tagChips(o)+(ADM()?'<span class="chip '+(payState(o)==='paid'?'ok':'pend')+'">'+esc(t('ps_'+payState(o)))+'</span>':'')+'</div></div></div>'+
   '<div class="subtabs">'+subs.map(k=>'<button data-s="'+k+'" class="'+(sub===k?'on':'')+'">'+esc(t('sub_'+k))+'</button>').join('')+'</div><div id="sub"></div>';
   $('#bBack').onclick=()=>go({v:'home'});if($('#stSel'))$('#stSel').onchange=e=>{const was=o.status;o.status=e.target.value;o.statusAuto=false;if(o.calAt&&(o.status==='Cancelled')!==(was==='Cancelled'))o.chg={at:Date.now(),resched:false,cancel:o.status==='Cancelled',what:[t('status')]};put('orders',o)};
   if($('#stAuto'))$('#stAuto').onclick=()=>{o.statusAuto=true;o.status=autoStatus(o);put('orders',o)};
-  if($('#bEdit'))$('#bEdit').onclick=()=>go({v:'orderedit',draft:clean(o)});
+  if($('#bEdit'))$('#bEdit').onclick=()=>go({v:'orderedit',draft:clean(o)});if($('#bUpd'))$('#bUpd').onclick=()=>go({v:'orderupd',id:o.id});
   m.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{V.sub=b.dataset.s;render()});
   const s=$('#sub');({over:subOver,check:subCheck,docs:subDocs,pay:subPay,calc:subCalc,cost:subCost})[sub](s,o)}
 
@@ -1164,7 +1175,7 @@ function vImport(m){m.innerHTML='<h2>'+esc(t('importTitle'))+'</h2><p class="mut
       /* every order from the screenshot is saved: clear the import and open the saved order */
       if(IMP.results.every(x=>x._saved)){IMP.imgs.forEach(i=>{try{URL.revokeObjectURL(i.url)}catch(e){}});IMP.imgs=[];IMP.results=null;IMP.err='';go({v:'order',id:c.id,sub:'over'})}else render()};
     const sk=p.querySelector('[data-skip]');if(sk)sk.onclick=()=>{IMP.results.splice(+p.dataset.r,1);const sv2=IMP.results.filter(x=>x._saved);if(sv2.length&&sv2.length===IMP.results.length){const last=list('orders').filter(x=>sv2.some(y=>y.no===x.no)).pop();IMP.imgs=[];IMP.results=null;IMP.err='';go(last?{v:'order',id:last.id,sub:'over'}:{v:'home'})}else render()}})}
-function addImgs(files){[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>IMP.imgs.push({blob:f,url:URL.createObjectURL(f)}));IMP.results=null;IMP.err='';if(V.v!=='import')V={v:'import'};render()}
+function addImgs(files){if(ADM()&&(V.v==='order'||V.v==='orderupd')&&S.orders[V.id]){updAdd(V.id,files);return}[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>IMP.imgs.push({blob:f,url:URL.createObjectURL(f)}));IMP.results=null;IMP.err='';if(V.v!=='import')V={v:'import'};render()}
 $('#fileImg').onchange=e=>{addImgs(e.target.files);e.target.value=''};
 document.addEventListener('paste',e=>{const fs=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/')).map(i=>i.getAsFile());if(fs.length){e.preventDefault();addImgs(fs)}});
 const AIPROMPT=(n=1)=>`You are the order-entry assistant for a Malaysian catering / buffet business. ${n>1?'These '+n+' images are WhatsApp order screenshots, in the order they were taken (Malay / English / Chinese mixed). One order may continue across several screenshots: merge those parts into ONE order. Different customers or different events are separate orders.':'The image is a WhatsApp order screenshot (Malay / English / Chinese mixed).'} One image may contain several orders (each message usually starts with the customer name). Ignore system lines such as "message deleted", "pinned", timestamps.
@@ -1199,7 +1210,7 @@ function autoQty(o){const tb=num(o.tables),hc=headcount(o)||num(o.pax);let n=0;
     if(!q)return;if(!num(i.qty)){i.qty=String(q);n++}if(!String(i.unit||'').trim()){i.unit=u;n++}});return n}
 function fromAI(x){const o=blankOrder();const S2=v=>v==null?'':String(v);
   Object.assign(o,{customer:S2(x.customer),contact:S2(x.contact),event:S2(x.event),venue:S2(x.venue),date:/^\d{4}-\d\d-\d\d$/.test(x.date||'')?x.date:'',time:/^\d\d?:\d\d$/.test(x.time||'')?x.time.padStart(5,'0'):'',service:SERVICES.includes(x.service)?x.service:'',pax:S2(x.pax),tables:S2(x.tables),paxPerTable:S2(x.pax_per_table),pricePerPax:S2(x.price_per_pax),pricePerTable:S2(x.price_per_table),total:S2(x.total_price),
-    items:(x.items||[]).map(i=>({name:S2(i.name),nameZh:S2(i.name_zh),qty:S2(i.qty),unit:S2(i.unit),unitPrice:S2(i.unit_price),kind:['food','drink','other'].includes(i.kind)?i.kind:'food',inv:String(num(i.inv)||1),note:S2(i.note)})),
+    items:(x.items||[]).map(i=>({name:S2(i.name),nameZh:S2(i.name_zh),qty:S2(i.qty),unit:S2(i.unit),unitPrice:S2(i.unit_price),kind:['food','drink','other'].includes(i.kind)?i.kind:'food',inv:String(num(i.inv)||1),note:S2(i.note),...(Number.isInteger(i.ref)?{_ref:i.ref}:{})})),
     packaging:S2(x.packaging),cutlery:(x.cutlery||[]).map(String).filter(c=>cutList().includes(c)),cutleryGeneral:!!x.cutlery_general,cutleryType:['disposable','reusable'].includes(x.cutlery_type)?x.cutlery_type:x.cutlery_general?'tbc':'',tableCloth:!!x.table_cloth,childPortion:!!x.children_portion,invoiceNotes:S2(x.invoice_notes),notes:S2(x.special),rawText:S2(x.raw_text),flags:(x.flags||[]).map(S2),deliveryFee:S2(x.delivery_fee),setup:!!x.setup,
     extraCustom:(x.other_items||[]).filter(y=>y&&y.name).map(y=>({name:S2(y.name),qty:S2(y.qty||1)}))});
   o.custType={private:'private',company:'company',government:'gov'}[x.customer_type]||'';
@@ -1212,6 +1223,81 @@ function fromAI(x){const o=blankOrder();const S2=v=>v==null?'':String(v);
   if(!o.pax&&num(o.tables)&&num(o.paxPerTable))o.flags.push(o.tables+' × '+o.paxPerTable+' = '+num(o.tables)*num(o.paxPerTable)+' pax');
   if(x.weekday_text&&o.date){const d=parseD(o.date);const map={sunday:0,monday:1,tuesday:2,wednesday:3,thursday:4,friday:5,saturday:6,ahad:0,isnin:1,selasa:2,rabu:3,khamis:4,jumaat:5,sabtu:6};const w=map[String(x.weekday_text).toLowerCase().replace(/[^a-z]/g,'')];if(w!=null&&d&&d.getDay()!==w)o.flags.push('⚠ '+x.weekday_text+' ≠ '+fmtD(o.date))}
   return o}
+
+/* ---------- update an existing order from a new screenshot (customer changed the menu, pax, date…) ---------- */
+const UPD={};/* per order id: {imgs,text,busy,err,rows,sum,flags,other,raw} */
+const updS=id=>UPD[id]=UPD[id]||{imgs:[],text:'',busy:false,err:'',rows:null,sum:[],flags:[],other:false,raw:''};
+function updAdd(id,files){const u=updS(id);[...files].filter(f=>f&&f.type&&f.type.startsWith('image/')).forEach(f=>u.imgs.push({blob:f,url:URL.createObjectURL(f)}));u.rows=null;u.err='';
+  if(V.v!=='orderupd'||V.id!==id)go({v:'orderupd',id});else render()}
+function updClear(id){const u=UPD[id];if(u)u.imgs.forEach(i=>{try{URL.revokeObjectURL(i.url)}catch(e){}});delete UPD[id]}
+/* fields the AI may change: order key, AI key, label key */
+const UPD_F=[['customer','customer','customer'],['contact','contact','contact'],['event','event','event'],['venue','venue','venue'],['date','date','date'],['time','time','time'],['service','service','service'],
+  ['pax','pax','paxTotal'],['tables','tables','tablesN'],['paxPerTable','pax_per_table','perTable'],['pricePerPax','price_per_pax','ppp'],['pricePerTable','price_per_table','ppt'],['total','total_price','total'],['deliveryFee','delivery_fee','delivery'],
+  ['packaging','packaging','packaging'],['notes','special','notes'],['invoiceNotes','invoice_notes','invNotes'],['cutleryType','cutlery_type','cutType'],['tableCloth','table_cloth','tableCloth'],['childPortion','children_portion','child'],['setup','setup','setupNeed']];
+const UPD_B=['tableCloth','childPortion','setup'];
+function updVal(k,v){if(UPD_B.includes(k))return v?'✓':'✗';v=String(v??'').trim();if(!v)return '—';if(k==='date')return fmtD(v);if(k==='time')return fmtT(v);if(k==='service')return t('sv_'+v);if(k==='cutleryType')return t('ct_'+v);return v}
+const itemTxt=i=>(i.name||'')+(num(i.qty)?' · '+i.qty+' '+(i.unit||''):'')+(num(i.unitPrice)!=null&&String(i.unitPrice).trim()!==''?' · RM '+i.unitPrice:'');
+const updPrompt=(o,n,text)=>AIPROMPT(Math.max(n,1))+`
+
+THIS TIME IS DIFFERENT. This customer already has an order saved (below). The new ${n?'screenshot'+(n>1?'s':'')+(text?' and text':''):'text'} are a follow-up from the customer, usually a change (menu, quantities, pax, date, time, venue, requirements). Do NOT create a new order. Reply with exactly ONE entry in "orders", describing only what the new message changes:
+- Any field the new message does not add or change = null (we keep the saved value). Never repeat saved values in other fields just to fill them.
+- "items": if the menu or any dish quantity/price is affected, give the COMPLETE menu after the change: keep unchanged dishes exactly as saved, apply the changes, leave out dishes the customer drops, add new dishes. Each dish has "ref" = the 0-based index of that dish in the saved menu (also when it is renamed or its quantity changes), or null for a new dish. If the menu is not affected at all, "items": null.
+- "packaging", "special", "invoice_notes": only if changed, give the COMPLETE new text (the saved text with the change applied), still short polite English.
+- "table_cloth", "setup", "children_portion": true if now asked, false if the customer cancels it, else null.
+- Add "changes": a short list, in ${['Chinese','English','Malay'][LANG]}, of what the customer changed. Add "different_order": true only if the new message is clearly about a different customer or a different event than the saved order, else false.
+- "raw_text": the new message text verbatim.
+Saved order: ${JSON.stringify({customer:o.customer,contact:o.contact,event:o.event,venue:o.venue,date:o.date,time:o.time,service:o.service,pax:o.pax,tables:o.tables,pax_per_table:o.paxPerTable,price_per_pax:o.pricePerPax,price_per_table:o.pricePerTable,total_price:o.total,delivery_fee:o.deliveryFee,
+  items:(o.items||[]).map((i,k)=>({ref:k,name:i.name,qty:i.qty,unit:i.unit,unit_price:i.unitPrice,kind:i.kind})),packaging:o.packaging,special:o.notes,invoice_notes:o.invoiceNotes,cutlery_type:o.cutleryType,table_cloth:!!o.tableCloth,setup:!!o.setup,children_portion:!!o.childPortion})}
+${text?'New message text from the customer:\n'+text:''}`;
+/* compare the AI result with the saved order: one row per change, each can be unticked */
+function updDiff(o,x){const n=fromAI(x),rows=[];
+  UPD_F.forEach(([k,ak,lk])=>{let v;if(UPD_B.includes(k)){if(typeof x[ak]!=='boolean')return;v=x[ak]}else{if(k==='deliveryFee'){v=n.deliveryFee}else{if(x[ak]==null)return;v=n[k]}if(String(v??'').trim()==='')return}
+    const old=UPD_B.includes(k)?!!o[k]:String(o[k]??'').trim();if(UPD_B.includes(k)?old===v:old===String(v).trim())return;
+    rows.push({on:true,label:t(lk),from:updVal(k,o[k]),to:updVal(k,v),apply:c=>{c[k]=UPD_B.includes(k)?v:String(v).trim()}})});
+  if(Array.isArray(x.items)){const old=o.items||[],used=new Set();
+    const ni=n.items.map(i=>{let r=Number.isInteger(i._ref)&&i._ref>=0&&i._ref<old.length&&!used.has(i._ref)?i._ref:null;if(r==null){const f=old.findIndex((y,k)=>!used.has(k)&&norm(y.name)&&norm(y.name)===norm(i.name));if(f>=0)r=f}if(r!=null)used.add(r);const it={...i};delete it._ref;return{r,it}});
+    ni.forEach(({r,it})=>{if(r==null){const tmp={...o,items:[it]};['pax','tables','service','paxPerTable'].forEach(k=>{if(String(n[k]??'').trim())tmp[k]=n[k]});autoQty(tmp);rows.push({on:true,label:t('menu')+' · '+t('updAdd'),from:'—',to:itemTxt(it),item:{add:it}});return}
+      const a=old[r],m={...a};['name','qty','unit','unitPrice','note'].forEach(f=>{const v=String(it[f]??'').trim();if(v&&v!==String(a[f]??'').trim())m[f]=v});if(m.name!==a.name)m.nameZh=it.nameZh||a.nameZh||'';
+      if(JSON.stringify(m)!==JSON.stringify(a))rows.push({on:true,label:t('menu')+' · '+t('updMod'),from:itemTxt(a),to:itemTxt(m),item:{r,m}})});
+    old.forEach((a,r)=>{if(!used.has(r))rows.push({on:true,label:t('menu')+' · '+t('updDel'),from:itemTxt(a),to:'—',item:{r,del:true}})})}
+  return{rows,flags:n.flags||[]}}
+async function updRun(o){const u=updS(o.id);u.text=($('#updTxt')||{}).value||u.text||'';u.text=u.text.trim();
+  if(!u.imgs.length&&!u.text){u.err=t('updNeed');render();return}
+  const sample=await (window.claude?.use?.('sample')??null);if(!sample){u.err=t('noAI');render();return}
+  u.busy=true;u.err='';u.rows=null;render();
+  try{const imgs=u.imgs.slice(0,4);if(imgs.length){const lim=await sample.limits().catch(()=>null);if(!lim?.images)throw{message:t('noAI')}}
+    const r=await sample.json(updPrompt(o,imgs.length,u.text),imgs.length?{images:imgs.map(i=>i.blob),modelTier:'default'}:{modelTier:'default'});
+    const x=(r&&r.orders||[])[0];if(!x)throw{message:t('updNone')};
+    const d=updDiff(S.orders[o.id]||o,x);u.rows=d.rows;u.flags=d.flags;u.sum=(Array.isArray(x.changes)?x.changes:[]).map(String).filter(Boolean);u.other=x.different_order===true;u.raw=String(x.raw_text||u.text||'')}
+  catch(e){u.err=t('aiFail')+(e.code==='not_granted'?'not allowed':e.code==='rate_limited'?'rate limited':(e.message||e.code))}
+  u.busy=false;render()}
+function updApply(id){const o=S.orders[id],u=UPD[id];if(!o||!u||!u.rows)return;const on=u.rows.filter(r=>r.on);if(!on.length){toast(t('updPick'));return}
+  const c=clean(o);on.forEach(r=>{if(r.apply)r.apply(c)});
+  const its=on.filter(r=>r.item).map(r=>r.item);if(its.length){const old=c.items||[];
+    c.items=old.map((a,k)=>{const h=its.find(y=>y.r===k);return h?h.del?null:h.m:a}).filter(Boolean).concat(its.filter(y=>y.add).map(y=>y.add))}
+  if(u.raw)c.rawText=(c.rawText?c.rawText+'\n\n--- '+todayStr()+' ---\n':'')+u.raw;
+  markChange(c);saveOrder(c);updClear(id);go({v:'order',id,sub:'over'})}
+function vOrderUpd(m){const o=S.orders[V.id];if(!o||!ADM()){go({v:'home'});return}const u=updS(o.id);
+  m.innerHTML='<div class="row"><button class="btn sm" id="uBack">'+esc(t('cancel'))+'</button></div><h2>'+esc(t('updTitle',{x:(o.no||'')+' '+(o.customer||'')}))+'</h2><p class="mute" style="margin-top:-6px;font-size:14px">'+esc(t('updHint'))+'</p>'+
+  '<div class="split"><div><div class="drop" id="uDrop"><p><b>'+esc(t('dropHere'))+'</b></p><div class="row" style="justify-content:center"><button class="btn" id="uPick">'+esc(t('pick'))+'</button></div></div>'+
+  (u.imgs.length?'<div class="shot" style="margin-top:10px">'+u.imgs.map((b,k)=>'<img src="'+b.url+'" alt="'+(k+1)+'" style="display:block;width:100%">').join('')+'</div>'+(u.imgs.length>4?'<p class="mute">'+esc(t('updMax'))+'</p>':''):'')+
+  '<textarea id="updTxt" placeholder="'+esc(t('updTextPh'))+'" style="min-height:80px;margin-top:10px">'+esc(u.text)+'</textarea>'+
+  '<div class="row" style="margin-top:10px"><button class="btn pri" id="uRun"'+(u.busy?' disabled':'')+'>'+esc(u.busy?t('aiBusy'):t('updRun'))+'</button>'+(u.imgs.length||u.text?'<button class="btn" id="uClr">'+esc(t('clear'))+'</button>':'')+'</div>'+
+  '<p style="color:var(--chili)">'+esc(u.err)+'</p></div><div>'+
+  (u.rows?(u.other?'<div class="pendbox" style="margin-bottom:10px">'+esc(t('updOther'))+' <button class="btn sm" id="uNew">'+esc(t('updAsNew'))+'</button></div>':'')+
+    (u.sum.length?'<div class="panel" style="margin-bottom:10px"><b>'+esc(t('updSum'))+'</b><ul style="margin:6px 0 0">'+u.sum.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>':'')+
+    (u.flags.length?'<div class="pendbox" style="margin-bottom:10px">'+esc(t('aiFlags'))+': '+u.flags.map(esc).join('；')+'</div>':'')+
+    (u.rows.length?'<h3>'+esc(t('updChanges'))+'</h3><div class="scroll"><table class="stack"><thead><tr><th></th><th>'+esc(t('updFrom'))+'</th><th>'+esc(t('updTo'))+'</th></tr></thead><tbody>'+
+      u.rows.map((r,k)=>'<tr><td><label class="cb"><input type="checkbox" data-ur="'+k+'"'+(r.on?' checked':'')+'><b>'+esc(r.label)+'</b></label></td><td data-l="'+esc(t('updFrom'))+'" class="mute" style="white-space:pre-wrap">'+esc(r.from)+'</td><td data-l="'+esc(t('updTo'))+'" style="white-space:pre-wrap"><b>'+esc(r.to)+'</b></td></tr>').join('')+
+      '</tbody></table></div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn pri" id="uApply">'+esc(t('updApply'))+'</button></div>':'<div class="okbox">'+esc(t('updNone'))+'</div>')
+  :'<div class="empty">'+esc(t('updEmpty'))+'</div>')+'</div></div>';
+  $('#uBack').onclick=()=>go({v:'order',id:o.id,sub:'over'});$('#uPick').onclick=()=>$('#fileImg').click();
+  const dz=$('#uDrop');dz.ondragover=e=>e.preventDefault();dz.ondrop=e=>{e.preventDefault();updAdd(o.id,e.dataTransfer.files)};
+  $('#updTxt').oninput=e=>{u.text=e.target.value};$('#uRun').onclick=()=>updRun(o);
+  if($('#uClr'))$('#uClr').onclick=()=>{updClear(o.id);render()};
+  m.querySelectorAll('[data-ur]').forEach(c=>c.onchange=()=>{u.rows[+c.dataset.ur].on=c.checked});
+  if($('#uApply'))$('#uApply').onclick=()=>updApply(o.id);
+  if($('#uNew'))$('#uNew').onclick=()=>{IMP={imgs:u.imgs,busy:false,results:null,err:''};delete UPD[o.id];go({v:'import'})}}
 
 /* ---------- recipes ---------- */
 const rst=r=>RST[r.status]||r.status||'draft';
