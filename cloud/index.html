@@ -1265,7 +1265,7 @@ const updPrompt=(o,n,text)=>AIPROMPT(Math.max(n,1))+`
 
 THIS TIME IS DIFFERENT. This customer already has an order saved (below). The new ${n?'screenshot'+(n>1?'s':'')+(text?' and text':''):'text'} are a follow-up from the customer, usually a change (menu, quantities, pax, date, time, venue, requirements). Do NOT create a new order. Reply with exactly ONE entry in "orders", describing only what the new message changes:
 - Any field the new message does not add or change = null (we keep the saved value). Never repeat saved values in other fields just to fill them.
-- "items": if the menu or any dish quantity/price is affected, give the COMPLETE menu after the change: keep unchanged dishes exactly as saved, apply the changes, leave out dishes the customer drops, add new dishes. Each dish has "ref" = the 0-based index of that dish in the saved menu (also when it is renamed or its quantity changes), or null for a new dish. If the menu is not affected at all, "items": null.
+- "items": if the menu or any dish quantity/price is affected, give the COMPLETE menu after the change: keep unchanged dishes exactly as saved, apply the changes, leave out dishes the customer drops, add new dishes. List the dishes in the same order as the new message shows them (dishes the new message does not mention stay where they were). Each dish has "ref" = the 0-based index of that dish in the saved menu (also when it is renamed or its quantity changes), or null for a new dish. If the menu is not affected at all, "items": null.
 - "packaging", "special", "invoice_notes": only if changed, give the COMPLETE new text (the saved text with the change applied), still short polite English.
 - "table_cloth", "setup", "children_portion": true if now asked, false if the customer cancels it, else null.
 - Add "changes": a short list, in ${['Chinese','English','Malay'][LANG]}, of what the customer changed. Add "different_order": true only if the new message is clearly about a different customer or a different event than the saved order, else false.
@@ -1274,17 +1274,17 @@ Saved order: ${JSON.stringify({customer:o.customer,contact:o.contact,event:o.eve
   items:(o.items||[]).map((i,k)=>({ref:k,name:i.name,qty:i.qty,unit:i.unit,unit_price:i.unitPrice,kind:i.kind})),packaging:o.packaging,special:o.notes,invoice_notes:o.invoiceNotes,cutlery_type:o.cutleryType,table_cloth:!!o.tableCloth,setup:!!o.setup,children_portion:!!o.childPortion})}
 ${text?'New message text from the customer:\n'+text:''}`;
 /* compare the AI result with the saved order: one row per change, each can be unticked */
-function updDiff(o,x){const n=fromAI(x),rows=[];
+function updDiff(o,x){const n=fromAI(x),rows=[];let seq=null;
   UPD_F.forEach(([k,ak,lk])=>{let v;if(UPD_B.includes(k)){if(typeof x[ak]!=='boolean')return;v=x[ak]}else{if(k==='deliveryFee'){v=n.deliveryFee}else{if(x[ak]==null)return;v=n[k]}if(String(v??'').trim()==='')return}
     const old=UPD_B.includes(k)?!!o[k]:String(o[k]??'').trim();if(UPD_B.includes(k)?old===v:old===String(v).trim())return;
     rows.push({on:true,label:t(lk),from:updVal(k,o[k]),to:updVal(k,v),apply:c=>{c[k]=UPD_B.includes(k)?v:String(v).trim()}})});
   if(Array.isArray(x.items)){const old=o.items||[],used=new Set();
-    const ni=n.items.map(i=>{let r=Number.isInteger(i._ref)&&i._ref>=0&&i._ref<old.length&&!used.has(i._ref)?i._ref:null;if(r==null){const f=old.findIndex((y,k)=>!used.has(k)&&norm(y.name)&&norm(y.name)===norm(i.name));if(f>=0)r=f}if(r!=null)used.add(r);const it={...i};delete it._ref;return{r,it}});
+    const ni=n.items.map(i=>{let r=Number.isInteger(i._ref)&&i._ref>=0&&i._ref<old.length&&!used.has(i._ref)?i._ref:null;if(r==null){const f=old.findIndex((y,k)=>!used.has(k)&&norm(y.name)&&norm(y.name)===norm(i.name));if(f>=0)r=f}if(r!=null)used.add(r);const it={...i};delete it._ref;return{r,it}});seq=ni.map(({r,it})=>r!=null?{r}:{add:it});
     ni.forEach(({r,it})=>{if(r==null){const tmp={...o,items:[it]};['pax','tables','service','paxPerTable'].forEach(k=>{if(String(n[k]??'').trim())tmp[k]=n[k]});autoQty(tmp);rows.push({on:true,label:t('menu')+' · '+t('updAdd'),from:'—',to:itemTxt(it),item:{add:it}});return}
       const a=old[r],m={...a};['name','qty','unit','unitPrice','note'].forEach(f=>{const v=String(it[f]??'').trim();if(v&&v!==String(a[f]??'').trim())m[f]=v});if(m.name!==a.name)m.nameZh=it.nameZh||a.nameZh||'';
       if(JSON.stringify(m)!==JSON.stringify(a))rows.push({on:true,label:t('menu')+' · '+t('updMod'),from:itemTxt(a),to:itemTxt(m),item:{r,m}})});
     old.forEach((a,r)=>{if(!used.has(r))rows.push({on:true,label:t('menu')+' · '+t('updDel'),from:itemTxt(a),to:'—',item:{r,del:true}})})}
-  return{rows,flags:n.flags||[]}}
+  return{rows,flags:n.flags||[],seq}}
 async function updRun(o){const u=updS(o.id);u.text=($('#updTxt')||{}).value||u.text||'';u.text=u.text.trim();
   if(!u.imgs.length&&!u.text){u.err=t('updNeed');render();return}
   const sample=await (window.claude?.use?.('sample')??null);if(!sample){u.err=t('noAI');render();return}
@@ -1292,13 +1292,15 @@ async function updRun(o){const u=updS(o.id);u.text=($('#updTxt')||{}).value||u.t
   try{const imgs=u.imgs.slice(0,4);if(imgs.length){const lim=await sample.limits().catch(()=>null);if(!lim?.images)throw{message:t('noAI')}}
     const r=await sample.json(updPrompt(o,imgs.length,u.text),imgs.length?{images:imgs.map(i=>i.blob),modelTier:'default'}:{modelTier:'default'});
     const x=(r&&r.orders||[])[0];if(!x)throw{message:t('updNone')};
-    const d=updDiff(S.orders[o.id]||o,x);u.rows=d.rows;u.flags=d.flags;u.sum=(Array.isArray(x.changes)?x.changes:[]).map(String).filter(Boolean);u.other=x.different_order===true;u.raw=String(x.raw_text||u.text||'')}
+    const d=updDiff(S.orders[o.id]||o,x);u.rows=d.rows;u.flags=d.flags;u.seq=d.seq;u.sum=(Array.isArray(x.changes)?x.changes:[]).map(String).filter(Boolean);u.other=x.different_order===true;u.raw=String(x.raw_text||u.text||'')}
   catch(e){u.err=t('aiFail')+(e.code==='not_granted'?'not allowed':e.code==='rate_limited'?'rate limited':(e.message||e.code))}
   u.busy=false;render()}
 function updApply(id){const o=S.orders[id],u=UPD[id];if(!o||!u||!u.rows)return;const on=u.rows.filter(r=>r.on);if(!on.length){toast(t('updPick'));return}
   const c=clean(o);on.forEach(r=>{if(r.apply)r.apply(c)});
-  const its=on.filter(r=>r.item).map(r=>r.item);if(its.length){const old=c.items||[];
-    c.items=old.map((a,k)=>{const h=its.find(y=>y.r===k);return h?h.del?null:h.m:a}).filter(Boolean).concat(its.filter(y=>y.add).map(y=>y.add))}
+  /* menu follows the order in the new screenshot; a removal that was unticked keeps the dish near its old place */
+  const its=on.filter(r=>r.item).map(r=>r.item);if(its.length&&u.seq){const old=c.items||[],fin=[];
+    u.seq.forEach(q=>{if(q.r!=null){const h=its.find(y=>y.r===q.r&&y.m);fin.push(h?h.m:old[q.r])}else if(its.some(y=>y.add===q.add))fin.push(q.add)});
+    old.forEach((a,k)=>{if(!u.seq.some(q=>q.r===k)&&!its.some(y=>y.r===k&&y.del))fin.splice(Math.min(k,fin.length),0,a)});c.items=fin}
   if(u.raw)c.rawText=(c.rawText?c.rawText+'\n\n--- '+todayStr()+' ---\n':'')+u.raw;
   markChange(c);saveOrder(c);updClear(id);go({v:'order',id,sub:'over'})}
 function vOrderUpd(m){const o=S.orders[V.id];if(!o||!ADM()){go({v:'home'});return}const u=updS(o.id);
