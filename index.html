@@ -96,6 +96,13 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .pd{color:var(--amber);font-weight:700}
 .cklist{margin-top:10px;border-top:1px solid var(--line)}
 .ckcat{font-weight:700;color:var(--mute);font-size:13px;padding:10px 4px 4px}
+.tklist{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.tkrow{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;min-height:52px}
+.tkrow.on{background:var(--leafbg);border-color:var(--leaf)}
+.tkrow input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--leaf)}
+.tkn{flex:1;font-size:16px;line-height:1.3}.tkn small{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+.tkrow .num{font-size:18px}.tku{min-width:38px;font-size:13px}
+.tkfoot{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;background:var(--bg)}.tkfoot>div{flex:1;margin:0}
 .ck{display:grid;grid-template-columns:minmax(0,1fr) auto 96px 28px;gap:10px;align-items:center;padding:8px;border-bottom:1px solid var(--line)}
 .ck .n{text-align:right;white-space:nowrap;line-height:1.2}
 .ck.short{background:var(--chilibg)}
@@ -377,6 +384,7 @@ updAdd:['新增','Added','Ditambah'],updDel:['删除','Removed','Dibuang'],updMo
 updApply:['确认更新这张订单','Update this order','Kemas kini pesanan ini'],updDone:['订单已更新','Order updated','Pesanan dikemas kini'],updPick:['勾选至少一项','Tick at least one change','Tanda sekurang-kurangnya satu'],
 updOther:['⚠ 这看起来是另一张订单（不同客户或活动）。确定是这张订单才更新。','⚠ This looks like a different order (another customer or event). Only update if it really is this order.','⚠ Ini nampak seperti pesanan lain (pelanggan atau acara lain). Kemas kini hanya jika betul pesanan ini.'],
 updAsNew:['改为新建订单','Import as a new order instead','Import sebagai pesanan baru'],
+sub_tick:['出货清单','Packing checklist','Senarai semak'],tkHint:['东西装好就勾一下，大家的手机会即时同步。全部勾完再按「确认出货」。','Tick each item once it is packed. Everyone’s phone updates live. When all are ticked, tap “Confirm dispatch”.','Tanda setiap item selepas dibungkus. Semua telefon dikemas kini serta-merta. Bila semua ditanda, tekan “Sahkan penghantaran”.'],tkLeft:['还有 {n} 项没勾','{n} items not ticked','{n} item belum ditanda'],tkAll:['全部已勾，可以出货','All ticked — ready to dispatch','Semua ditanda — sedia dihantar'],tkDone:['已确认出货：{x}','Dispatched: {x}','Dihantar: {x}'],tkUndo:['撤销出货确认','Undo dispatch','Batal penghantaran'],tkQtyChg:['数量改了，请重新核对','Quantity changed — check again','Kuantiti berubah — semak semula'],tkChip:['出货 {a}/{b}','Packed {a}/{b}','Dibungkus {a}/{b}'],tkChipDone:['已出货','Dispatched','Dihantar'],tkPrint:['也可以到「打印文件 → 出货检查表」打印纸本。','You can still print it from Documents → Packing list.','Masih boleh cetak dari Dokumen → Senarai bungkusan.'],tkNone:['这张订单没有要带的东西。','Nothing to pack for this order.','Tiada barang untuk dibungkus.']
 };
 if(window.TASTY_STANDALONE)L.noAI=L.noAIsa;
 let LANG=1;try{const v=localStorage.getItem('tasty-lang');if(v!=null)LANG=+v;else LANG=0}catch(e){LANG=0}
@@ -416,8 +424,8 @@ const COLS=['orders','recipes','ingredients','purchases','settings','pricebook',
 let S={};COLS.forEach(c=>S[c]={});
 let db=null,mode='local';
 const LK='tasty-catering-v1';
-S.proofs={};
-try{const j=JSON.parse(localStorage.getItem(LK)||'null');if(j){COLS.forEach(c=>S[c]=j[c]||{});if(j.proofs)S.proofs=j.proofs}}catch(e){}
+S.proofs={};S.checks={};
+try{const j=JSON.parse(localStorage.getItem(LK)||'null');if(j){COLS.forEach(c=>S[c]=j[c]||{});if(j.proofs)S.proofs=j.proofs;if(j.checks)S.checks=j.checks}}catch(e){}
 const saveLocal=()=>{try{const x={...S};if(db)delete x.proofs;localStorage.setItem(LK,JSON.stringify(x))}catch(e){}};
 /* payment proof images live in their own collection and load only when opened */
 async function getProof(id){if(!id)return null;if(S.proofs[id])return S.proofs[id].img;try{if(db){const r=await db.collection('proofs').doc(id).get();const d=r&&(typeof r.data==='function'?r.data():r.data);if(d&&d.img){S.proofs[id]=d;return d.img}}}catch(e){}return null}
@@ -524,7 +532,12 @@ function autoStatus(o){if(o.status==='Cancelled')return 'Cancelled';if(!o.date||
   const td=todayStr();if(o.date<td)return 'Completed';if(o.date>td)return 'Confirmed';const n=new Date();const tm=/^(\d{1,2}):(\d{2})/.exec(o.time||'');return tm&&n.getHours()*60+n.getMinutes()>=+tm[1]*60+ +tm[2]?'Dispatched':'Preparing'}
 function syncStatus(){try{if(!ADM())return;const dd=DIRTY;let n=0;list('orders').forEach(o=>{if(o.statusAuto===false||o.status==='Cancelled')return;const a=autoStatus(o);if(a!==o.status){const c=clean(o);c.status=a;put('orders',c,true);n++}});DIRTY=dd;if(n&&!FORMVIEWS.includes(V.v)&&!typing())render()}catch(e){console.error(e)}}
 const calStale=o=>!gcFor(o)&&!!(o.calAt&&o.chg&&o.chg.at>o.calAt),buyStale=o=>!!(o.buyAt&&o.chg&&o.chg.at>o.buyAt);
-function tagChips(o){const st=calStale(o)||buyStale(o);const g=GCS[o.id];return (gcFor(o)?(ADM()&&g&&!g.ok?'<span class="chip pend" title="'+esc(g.err||'')+'">⚠ '+esc(t('gcErr'))+'</span>':'<span class="chip ok">📅 '+esc(t('gcAuto'))+'</span>'):o.calAt?'<span class="chip ok">📅 '+esc(t('tagCal'))+'</span>':'<span class="chip">'+esc(t('tagNoCal'))+'</span>')+(o.buyAt?'<span class="chip ok">🧾</span>':'')+(st?'<span class="chip pend">⚠ '+esc(t(o.chg.resched?'tagResch':'tagChg'))+'</span>':'')}
+function tagChips(o){const st=calStale(o)||buyStale(o);const g=GCS[o.id];return (gcFor(o)?(ADM()&&g&&!g.ok?'<span class="chip pend" title="'+esc(g.err||'')+'">⚠ '+esc(t('gcErr'))+'</span>':'<span class="chip ok">📅 '+esc(t('gcAuto'))+'</span>'):o.calAt?'<span class="chip ok">📅 '+esc(t('tagCal'))+'</span>':'<span class="chip">'+esc(t('tagNoCal'))+'</span>')+(o.buyAt?'<span class="chip ok">🧾</span>':'')+(st?'<span class="chip pend">⚠ '+esc(t(o.chg.resched?'tagResch':'tagChg'))+'</span>':'')+tickChip(o)}
+/* packing checklist ticked on phones: S.checks[orderId+'__'+rowKey]={orderId,key,done,req,by,at}; '__dispatch' = dispatch confirmed */
+const ckId=(o,k)=>o.id+'__'+k;
+const ckWho=e=>String(e||'').split('@')[0];
+function tickState(o){const rows=deriveRows(o),c=S.checks||{};const ok=r=>{const x=c[ckId(o,r.key)];return !!(x&&x.done&&+x.req===+r.req)};const n=rows.filter(ok).length;const d=c[ckId(o,'_dispatch')];return{rows,ok,n,total:rows.length,disp:d&&d.done?d:null}}
+function tickChip(o){const k=tickState(o);if(k.disp)return '<span class="chip ok">📦 '+esc(t('tkChipDone'))+'</span>';if(!k.n)return '';return '<span class="chip'+(k.n===k.total?' ok':' pend')+'">📦 '+esc(t('tkChip',{a:k.n,b:k.total}))+'</span>'}
 /* remember what changed after the order went into the calendar or the kitchen sheet was printed */
 function markChange(o){const old=S.orders[o.id];if(!old)return;if((old.status||'')!==(o.status||''))o.statusAuto=false;
   const lab=[],ch=(k,l)=>{if(JSON.stringify(old[k]??'')!==JSON.stringify(o[k]??''))lab.push(l)};const resch=(old.date||'')!==(o.date||'')||(old.time||'')!==(o.time||'');if(resch)lab.push(t('date')+' / '+t('time'));
@@ -966,7 +979,7 @@ function vOrderEdit(m){const o=V.draft;
   $('#bSave').onclick=$('#bSave2').onclick=()=>{readForm(fm,o);markChange(o);saveOrder(o);go({v:'order',id:o.id,sub:'over'})}}
 
 function vOrder(m){const o=S.orders[V.id];if(!o){m.innerHTML='<p>'+esc(t('notFound'))+'</p>';return}
-  const subs=ADM()?['over','check','docs','pay','calc','cost']:['over','check'];const sub=subs.includes(V.sub)?V.sub:'over';const mi=missing(o);
+  const subs=ADM()?['over','check','docs','pay','calc','cost']:['over','tick'];const sub=subs.includes(V.sub)?V.sub:'over';const mi=missing(o);
   m.innerHTML='<div class="row"><button class="btn sm" id="bBack">'+esc(t('back'))+'</button><span class="sp"></span>'+(ADM()?'<select id="stSel" style="width:auto" aria-label="'+esc(t('status'))+'">'+STATUSES.map(k=>'<option value="'+k+'"'+(o.status===k?' selected':'')+'>'+esc(t('s_'+k))+'</option>').join('')+'</select>'+(o.statusAuto===false?'<span class="chip">'+esc(t('stManual'))+'</span><button class="btn sm" id="stAuto">'+esc(t('stBackAuto'))+'</button>':'<span class="chip ok" title="'+esc(t('stAutoHint'))+'">'+esc(t('stAuto'))+'</span>'):'<span class="chip">'+esc(t('s_'+o.status))+'</span>')+''+(ADM()?'<button class="btn sm" id="bUpd">'+esc(t('updBtn'))+'</button><button class="btn sm" id="bEdit">'+esc(t('edit'))+'</button>':'')+'</div>'+
   '<div class="ohead" style="margin-top:12px">'+dateBlock(o.date)+'<div><h2 style="margin:0">'+esc(o.customer||t('tbc'))+'</h2><div class="mute"><span class="num">'+esc(o.no)+'</span> · '+esc(fmtT(o.time)||'?')+' · '+esc(qtyText(o))+(mi.length?' · <span class="chip pend">'+mi.length+' '+esc(t('pendingN'))+'</span>':'')+'</div><div class="row" style="gap:6px;margin-top:6px">'+tagChips(o)+(ADM()?'<span class="chip '+(payState(o)==='paid'?'ok':'pend')+'">'+esc(t('ps_'+payState(o)))+'</span>':'')+'</div></div></div>'+
   '<div class="subtabs">'+subs.map(k=>'<button data-s="'+k+'" class="'+(sub===k?'on':'')+'">'+esc(t('sub_'+k))+'</button>').join('')+'</div><div id="sub"></div>';
@@ -974,7 +987,18 @@ function vOrder(m){const o=S.orders[V.id];if(!o){m.innerHTML='<p>'+esc(t('notFou
   if($('#stAuto'))$('#stAuto').onclick=()=>{o.statusAuto=true;o.status=autoStatus(o);put('orders',o)};
   if($('#bEdit'))$('#bEdit').onclick=()=>go({v:'orderedit',draft:clean(o)});if($('#bUpd'))$('#bUpd').onclick=()=>go({v:'orderupd',id:o.id});
   m.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{V.sub=b.dataset.s;render()});
-  const s=$('#sub');({over:subOver,check:subCheck,docs:subDocs,pay:subPay,calc:subCalc,cost:subCost})[sub](s,o)}
+  const s=$('#sub');({over:subOver,check:subCheck,tick:subTick,docs:subDocs,pay:subPay,calc:subCalc,cost:subCost})[sub](s,o)}
+function subTick(s,o){const k=tickState(o),rows=k.rows,c=S.checks||{},me=window.tastyCloud&&window.tastyCloud.email?window.tastyCloud.email():'';const left=k.total-k.n;
+  const when=x=>{const d=new Date(x.at);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
+  s.innerHTML='<p class="mute">'+esc(t('tkHint'))+'</p>'+(o.childPortion?'<div class="pendbox">'+esc(t('child'))+'</div>':'')+(!rows.length?'<p>'+esc(t('tkNone'))+'</p>':
+   '<div class="tklist">'+rows.map((r,i)=>{const x=c[ckId(o,r.key)],on=k.ok(r),chg=x&&x.done&&!on;return (i===0||rows[i-1].cat!==r.cat?'<div class="ckcat">'+esc(t(r.cat)+(r.cat==='cat_cut'&&ctype(o)&&ctype(o)!=='tbc'?' · '+t('ct_'+ctype(o)):''))+'</div>':'')+
+    '<label class="tkrow'+(on?' on':'')+'"><input type="checkbox" data-tk="'+esc(r.key)+'"'+(on?' checked':'')+(k.disp?' disabled':'')+'><span class="tkn">'+esc(rowName(r,t))+(on&&x.by?'<small>✓ '+esc(ckWho(x.by))+' · '+esc(when(x))+'</small>':'')+(chg?'<small class="pd">⚠ '+esc(t('tkQtyChg'))+'</small>':'')+'</span><b class="num">'+r.req+'</b><span class="mute tku">'+esc(r.unit)+'</span></label>'}).join('')+'</div>')+
+  '<div class="tkfoot">'+(k.disp?'<div class="okbox">✓ '+esc(t('tkDone',{x:ckWho(k.disp.by)+' · '+when(k.disp)}))+'</div><button class="btn sm" id="tkUndo">'+esc(t('tkUndo'))+'</button>':
+   '<div class="'+(left?'pendbox':'okbox')+'">'+esc(left?t('tkLeft',{n:left}):t('tkAll'))+'</div><button class="btn pri" id="tkGo"'+(left||!rows.length?' disabled':'')+'>'+esc(t('confirmDispatch'))+'</button>')+'</div>';
+  const save=(key,x)=>put('checks',{id:ckId(o,key),orderId:o.id,key,...x,by:me,at:Date.now()});
+  s.querySelectorAll('[data-tk]').forEach(b=>b.onchange=()=>{const r=rows.find(y=>y.key===b.dataset.tk);if(r)save(r.key,{done:b.checked,req:r.req})});
+  if($('#tkGo'))$('#tkGo').onclick=()=>save('_dispatch',{done:true});
+  if($('#tkUndo'))$('#tkUndo').onclick=()=>confirmBox(t('tkUndo')+'?',()=>save('_dispatch',{done:false}))}
 
 function subOver(s,o){const mi=missing(o),req=reqList(o,t),hc=headcount(o),rev=revenue(o);
   s.innerHTML=(mi.length?'<div class="pendbox">'+esc(t('toConfirm'))+mi.map(x=>esc(x[1])).join('、')+(ADM()?' <button class="btn sm" id="bFix">'+esc(t('edit'))+'</button>':'')+'</div>':'<div class="okbox">'+esc(t('complete'))+'</div>')+
@@ -1558,6 +1582,8 @@ try{render()}catch(e){console.error(e)}
   let first=true;const timer=setTimeout(()=>{if(first)toast('…')},10000);
   db=d;mode='db';const seen=new Set();
   COLS.forEach(c=>db.collection(c).onSnapshot(snap=>{const o={};snap.docs.forEach(x=>o[x.id]={...clean(x.data()),id:x.id});S[c]=o;seen.add(c);if(seen.size===COLS.length&&first){first=false;clearTimeout(timer)}saveLocal();remoteRender();if(seen.has('orders')&&seen.has('settings')){GCREADY=true;if(c==='orders'||c==='settings')gcSched(c==='settings'?500:2500)}},e=>toast(t('saveFail')+(e.message||e.code))));
+  /* packing ticks: own collection (one doc per order+row) so staff can write them and several phones can tick at once */
+  try{db.collection('checks').onSnapshot(snap=>{const o={};snap.docs.forEach(x=>o[x.id]={...clean(x.data()),id:x.id});S.checks=o;saveLocal();remoteRender()},e=>console.warn('checks',e))}catch(e){}
   render();setTimeout(syncStatus,4000);gcReturn()})();
 setInterval(syncStatus,5*60e3);
 }
