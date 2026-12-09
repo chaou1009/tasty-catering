@@ -659,11 +659,15 @@ const SEASON=/\b(oil|minyak|salt|garam|sugar|gula|sauce|kicap|sos|paste|powder|s
 const isSeasoning=n=>SEASON.test(String(n||''));
 const ingMaster=name=>list('ingredients').find(i=>norm(i.name)===norm(name));
 function recFor(o,i){const id=(o.rsel||{})[i.name];if(id==='none')return[];return id&&S.recipes[id]?[S.recipes[id]]:matchRecipes(i.name)}
+/* recipes are per person. Use the item qty only when it counts people/packs or pieces; "2 jenis", "2 balang", "3 tray" count kinds or containers, so use the headcount */
+const PC_U=/^(pc|pcs|piece|pieces|biji|cucuk|stick|sticks|keping|ekor|粒|个|只|串|块)$/i,PAX_U=/^(pax|pek|peket|pack|packs|packet|packets|set|sets|orang|person|persons|people|portion|portions|box|boxes|kotak|bungkus|份|人|位|盒|包)?$/i;
+function portionsOf(o,i){const hc=headcount(o),q=num(i.qty),u=String(i.unit||'').trim();
+  if(PC_U.test(u))return q||hc||0;if(o.service==='round_table'&&hc)return hc;if(PAX_U.test(u))return q||hc||0;return hc||q||0}
 function calc(o){const st=set(),lines={},unmatched=[],outs=[];
   (o.items||[]).forEach(i=>{if(!isFood(i))return;
     if(i.kind==='out'){const q=num(i.qty)||headcount(o)||0,uc=num(i.outCost);outs.push({name:i.name,q,unit:i.unit||'pax',cost:uc!=null?uc*q:null});return}
     const rs=recFor(o,i);const adj=(num((o.radj||{})[i.name])||100)/100;/* recipes are per person: a round-table dish quantity counts tables/plates, so use the headcount */
-    const portions=(o.service==='round_table'&&headcount(o)&&!/^(pc|pcs|biji|cucuk|stick|sticks|keping|ekor)$/i.test(String(i.unit||'').trim())?headcount(o):num(i.qty))||headcount(o)||0;const f=o.childPortion?num(st.childFactor)||1:1;
+    const portions=portionsOf(o,i);const f=o.childPortion?num(st.childFactor)||1:1;
     if(!rs.length){unmatched.push(i.name);return}
     rs.forEach(r=>{const w=(num(r.waste)??num(st.waste)??0)/100;(r.lines||[]).forEach(l=>{const [bq,bu]=toBase(num(l.qty)||0,l.unit||'g');const k=norm(l.ing)+'|'+bu;
       lines[k]=lines[k]||{ing:l.ing,unit:bu,q:0,main:false};if(!l.side)lines[k].main=true;lines[k].q+=portions*adj*bq*f*(1+w)})})});
@@ -1313,7 +1317,7 @@ function vRecipes(m){const rs=list('recipes').sort((a,b)=>a.name.localeCompare(b
   m.querySelectorAll('[data-id]').forEach(x=>x.onclick=()=>go({v:'recipe',draft:clean(S.recipes[x.dataset.id])}));
   $('#bR').onclick=()=>go({v:'recipe',draft:{id:uid(),name:'',aliases:'',waste:set().waste,lines:[{ing:'',qty:'',unit:'g'}],status:'draft'}})}
 function history(r){const per={};let n=0;list('orders').forEach(o=>{if(!o.actual||!Object.keys(o.actual).length)return;const its=(o.items||[]).filter(i=>matchRecipes(i.name).includes(r));if(!its.length)return;
-  const c=calc(o);const portions=its.reduce((s,i)=>s+(num(i.qty)||headcount(o)||0),0);if(!portions)return;n++;
+  const c=calc(o);const portions=its.reduce((s,i)=>s+portionsOf(o,i),0);if(!portions)return;n++;
   (r.lines||[]).forEach(l=>{const a=num(o.actual[l.ing]);const line=c.lines.find(x=>norm(x.ing)===norm(l.ing));if(a==null||!line)return;const [bq]=toBase(num(l.qty)||0,l.unit);const share=line.q?portions*bq*(1+(num(r.waste)||0)/100)/line.q:1;
     (per[l.ing]=per[l.ing]||[]).push(toBase(a,bigU(line.unit))[0]*share/portions)})});
   return{n,per}}
