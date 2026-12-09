@@ -1437,7 +1437,7 @@ function gcDraw(){const b=$('#gcBox');if(!b)return;
   if(!window.TASTY_CLOUD_MODE){b.innerHTML='<b>'+esc(t('gcTitle'))+'</b><p class="mute">'+esc(t('calCloud'))+'</p>';return}
   const g=S.settings.gcal||{},on=GC();
   let h='<b>'+esc(t('gcTitle'))+'</b><p class="mute" style="font-size:13px;margin:4px 0 8px">'+esc(t('gcHint'))+'</p>';
-  if(GCCALS)h+='<p>'+esc(t('gcPick'))+'</p>'+GCCALS.map((c,k)=>'<label class="cb" style="display:flex;margin:4px 0"><input type="radio" name="gcCal" value="'+k+'"'+((/tasty/i.test(c.name)&&!GCCALS.slice(0,k).some(x=>/tasty/i.test(x.name)))?' checked':'')+'> '+esc(c.name)+(c.primary?' <span class="mute">('+esc(c.id)+')</span>':'')+'</label>').join('')+'<div class="row" style="margin-top:8px"><button class="btn pri sm" id="gcUse">'+esc(t('gcUse'))+'</button></div>';
+  if(GCCALS)h+='<p>'+esc(t('gcPick'))+'</p>'+GCCALS.map((c,k)=>'<label class="cb" style="display:flex;justify-content:flex-start;margin:6px 0"><input type="radio" name="gcCal" style="width:auto;flex:none;margin:0" value="'+k+'"'+((/tasty/i.test(c.name)&&!GCCALS.slice(0,k).some(x=>/tasty/i.test(x.name)))?' checked':'')+'> '+esc(c.name)+(c.primary?' <span class="mute">('+esc(c.id)+')</span>':'')+'</label>').join('')+'<div class="row" style="margin-top:8px"><button class="btn pri sm" id="gcUse">'+esc(t('gcUse'))+'</button></div>';
   else if(on){const bad=Object.values(GCS).filter(x=>!x.ok);
     h+='<div class="okbox">✅ '+esc(t('gcOnTxt',{x:g.calName||'?'}))+(g.account?'<br><span class="mute" style="font-size:13px">'+esc(t('gcAcct',{x:g.account}))+'</span>':'')+'</div>'+
       (bad.length?'<div class="pendbox" style="margin-top:8px">'+esc(t('gcFails',{n:bad.length,x:[...new Set(bad.map(x=>x.err))].join('; ')}))+'</div>':'')+
