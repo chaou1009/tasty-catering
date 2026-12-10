@@ -29,6 +29,8 @@ Deno.serve(async (req) => {
       headers: { Authorization: auth, apikey: req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "" },
     });
     if (!auth || !u.ok) return reply({ error: "not signed in" }, 401);
+    const who = await u.json();
+    if (who.banned_until && new Date(who.banned_until).getTime() > Date.now()) return reply({ error: "account deactivated" }, 401);
     const provider = (Deno.env.get("AI_PROVIDER") || "openai").toLowerCase();
     const key = Deno.env.get("AI_KEY");
     if (!key) return reply({ error: "AI_KEY is not set on the server" }, 500);

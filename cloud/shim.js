@@ -15,6 +15,8 @@
     const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
     const ov=document.createElement('div');ov.className='tl-ov';
     ov.innerHTML='<form class="tl-box"><h1>Tasty Catering</h1><p>'+T('员工登入','Staff sign in')+'</p><label>Email</label><input name="e" type="email" autocomplete="username" required><label>'+T('密码','Password')+'</label><input name="p" type="password" autocomplete="current-password" required><button>'+T('登入','Sign in')+'</button><div class="tl-err"></div></form>';
+    let kicked=false;try{kicked=localStorage.getItem('tasty-kicked')==='1';localStorage.removeItem('tasty-kicked')}catch(e){}
+    if(kicked)ov.querySelector('.tl-err').textContent=T('这个账号已被停用或删除，请联系管理员。','This account was deactivated or removed. Please contact your admin.');
     const f=ov.querySelector('form');
     f.onsubmit=async ev=>{ev.preventDefault();const b=f.querySelector('button');b.disabled=true;f.querySelector('.tl-err').textContent='';
       const {data,error}=await sb.auth.signInWithPassword({email:f.e.value.trim(),password:f.p.value});b.disabled=false;
@@ -23,6 +25,13 @@
     const show=()=>document.body.appendChild(ov);
     if(document.body)show();else document.addEventListener('DOMContentLoaded',show)})}
   const ready=(async()=>{const {data}=await sb.auth.getSession();if(data&&data.session)user=data.session.user;else await gate();await loadRole();return user})();
+  /* deactivated / deleted accounts are signed out at once; a changed role reloads the page */
+  let kicking=false;
+  async function checkActive(){if(!user||kicking)return;try{const {data,error}=await sb.rpc('is_active');
+      if(!error&&data===false){kicking=true;try{localStorage.setItem('tasty-kicked','1')}catch(e){}await sb.auth.signOut({scope:'local'});location.reload();return}
+      const was=role;await loadRole();if(role!==was)location.reload()}catch(e){}}
+  ready.then(()=>{checkActive();setInterval(checkActive,30000)});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkActive()});
   sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_OUT'){try{localStorage.removeItem('tasty-catering-v1')}catch(e){}location.reload()}});
   /* ---- db adapter (same surface the app uses from the Claude runtime) ---- */
   const snaps={};// col -> {map, subs:[{cb,err}]}

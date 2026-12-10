@@ -65,3 +65,16 @@ alter table public.docs replica identity full;
 do $$ begin
   alter publication supabase_realtime add table public.docs;
 exception when duplicate_object then null; end $$;
+
+-- A deactivated or deleted account loses access at once (not only when its login token expires).
+create or replace function public.is_active() returns boolean
+language sql stable security definer set search_path = public, auth as $$
+  select exists (select 1 from auth.users u
+                 where u.id = auth.uid()
+                   and u.deleted_at is null
+                   and (u.banned_until is null or u.banned_until < now()));
+$$;
+grant execute on function public.is_active() to authenticated;
+drop policy if exists "active accounts only" on public.docs;
+create policy "active accounts only" on public.docs as restrictive for all to authenticated
+  using (public.is_active()) with check (public.is_active());

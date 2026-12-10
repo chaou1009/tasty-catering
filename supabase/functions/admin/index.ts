@@ -52,6 +52,7 @@ async function caller(req: Request) {
   const u = await fetch(`${SB}/auth/v1/user`, { headers: { Authorization: auth, apikey: KEY } });
   if (!auth || !u.ok) throw new Fail("not signed in", 401);
   const user = await u.json();
+  if (user.banned_until && new Date(user.banned_until).getTime() > Date.now()) throw new Fail("account deactivated", 401);
   const email = String(user.email || "").toLowerCase();
   const roles = await rest(`staff_roles?email=eq.${encodeURIComponent(email)}&select=role`);
   if (!roles?.[0] || roles[0].role !== "admin") throw new Fail("admins only", 403);
@@ -132,6 +133,25 @@ async function authAdmin(path: string, init: RequestInit = {}) {
 }
 const setRole = (email: string, role: string) =>
   rest("staff_roles", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ email: email.toLowerCase(), role }) });
+/* main account (owner): other admins cannot demote, deactivate, delete or reset it
+   unless the owner has allowed them (delegates). Set once to the earliest admin account. */
+type Owner = { email: string; delegates: string[] };
+async function ownerInfo(users?: any[]): Promise<Owner | null> {
+  const o = await kvGet("owner");
+  if (o?.email) return { email: String(o.email).toLowerCase(), delegates: (o.delegates || []).map((x: string) => String(x).toLowerCase()) };
+  const list = users || (await authAdmin("users?per_page=1000")).users || [];
+  const admins = new Set(((await rest("staff_roles?role=eq.admin&select=email")) || []).map((r: any) => String(r.email).toLowerCase()));
+  const first = list.filter((u: any) => admins.has(String(u.email || "").toLowerCase()))
+    .sort((a: any, b: any) => String(a.created_at).localeCompare(String(b.created_at)))[0];
+  if (!first) return null;
+  const v = { email: String(first.email).toLowerCase(), delegates: [] as string[] };
+  await kvSet("owner", v);
+  return v;
+}
+const mayTouchOwner = (o: Owner | null, email: string) => !o || o.email === email || o.delegates.includes(email);
+const guardOwner = (o: Owner | null, targetEmail: string, me: { email: string }) => {
+  if (o && String(targetEmail || "").toLowerCase() === o.email && !mayTouchOwner(o, me.email)) throw new Fail("owner_protected", 403);
+};
 const okPw = (p: unknown) => { if (typeof p !== "string" || p.length < 8) throw new Fail("password must be at least 8 characters"); return p; };
 
 /* ---------- actions ---------- */
@@ -214,6 +234,7 @@ Deno.serve(async (req) => {
       /* staff accounts */
       case "staff_list": {
         const j = await authAdmin("users?per_page=1000");
+        const own = await ownerInfo(j.users || []);
         const roles: { email: string; role: string }[] = (await rest("staff_roles?select=email,role")) || [];
         const rm = new Map(roles.map((r) => [r.email.toLowerCase(), r.role]));
         const users = (j.users || []).map((u: any) => ({
@@ -221,8 +242,10 @@ Deno.serve(async (req) => {
           role: rm.get(String(u.email || "").toLowerCase()) === "admin" ? "admin" : "staff",
           banned: !!(u.banned_until && new Date(u.banned_until).getTime() > Date.now()),
           lastIn: u.last_sign_in_at || null, created: u.created_at, me: u.id === me.id,
+          owner: !!own && String(u.email || "").toLowerCase() === own.email,
+          delegate: !!own && own.delegates.includes(String(u.email || "").toLowerCase()),
         }));
-        return reply({ users });
+        return reply({ users, iAmOwner: !!own && own.email === me.email, mayTouchOwner: mayTouchOwner(own, me.email) });
       }
       case "staff_add": {
         const email = String(b.email || "").trim().toLowerCase();
@@ -239,6 +262,8 @@ Deno.serve(async (req) => {
         if (!id) throw new Fail("missing user");
         const u = await authAdmin(`users/${id}`);
         const self = id === me.id;
+        const own = await ownerInfo();
+        if (!self) guardOwner(own, u.email, me);
         const patch: Record<string, unknown> = {};
         if (b.password != null) patch.password = okPw(b.password);
         if (b.name != null) patch.user_metadata = { ...(u.user_metadata || {}), name: String(b.name).slice(0, 80) };
@@ -257,8 +282,23 @@ Deno.serve(async (req) => {
         const id = String(b.id || "");
         if (!id || id === me.id) throw new Fail("you cannot delete your own account");
         const u = await authAdmin(`users/${id}`);
+        guardOwner(await ownerInfo(), u.email, me);
         await authAdmin(`users/${id}`, { method: "DELETE" });
+        const o2 = await ownerInfo();
+        if (o2?.delegates.includes(String(u.email || "").toLowerCase())) await kvSet("owner", { email: o2.email, delegates: o2.delegates.filter((x) => x !== String(u.email).toLowerCase()) });
         await rest(`staff_roles?email=eq.${encodeURIComponent(String(u.email || "").toLowerCase())}`, { method: "DELETE" });
+        return reply({ ok: true });
+      }
+      case "staff_delegate": {
+        // only the owner decides which admins may manage the owner account
+        const own = await ownerInfo();
+        if (!own || own.email !== me.email) throw new Fail("owner_only", 403);
+        const u = await authAdmin(`users/${String(b.id || "")}`);
+        const em = String(u.email || "").toLowerCase();
+        const set = new Set(own.delegates);
+        if (b.allow) set.add(em); else set.delete(em);
+        set.delete(own.email);
+        await kvSet("owner", { email: own.email, delegates: [...set] });
         return reply({ ok: true });
       }
       default:
