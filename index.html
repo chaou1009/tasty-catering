@@ -111,6 +111,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .ck.okr{background:var(--leafbg)}
 .items .it{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.8fr) minmax(0,.9fr) minmax(0,1fr) 64px 36px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.items .it>*:nth-child(1){grid-column:1/4}.items .it>*:nth-child(2){grid-column:4/-1}.items .ih{padding:4px 0}
 .items .ih{font-size:12px;color:var(--mute)}
+.mrgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}.mrcard textarea{width:100%;font:inherit}.mlrow summary{cursor:pointer}.mlrow textarea{width:100%;font:inherit}
 .pbrow{display:grid;grid-template-columns:minmax(0,1.3fr) 110px minmax(0,1.6fr) auto 40px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.pbrow.ih{font-size:12px;color:var(--mute)}
 @media(max-width:700px){.pbrow{grid-template-columns:1fr 100px}.pbrow.ih{display:none}.pbrow>input[data-p=note]{grid-column:1/-1}}
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:50;max-width:90vw}
@@ -183,7 +184,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 </style>
 
 <header class="top"><div class="wrap"><h1 id="appT">Tasty Catering</h1><span class="mode" id="mode"></span><select id="wsSel" class="wssel" hidden></select><div class="langsw" id="langsw"><button data-l="0">中</button><button data-l="1">EN</button><button data-l="2">BM</button></div></div></header>
-<nav class="tabs"><div class="wrap" id="tabs"><button data-v="home"></button><button data-v="import"></button><button data-v="cust"></button><button data-v="recipes"></button><button data-v="price"></button><button data-v="buy"></button><button data-v="report"></button><button data-v="settings"></button></div></nav>
+<nav class="tabs"><div class="wrap" id="tabs"><button data-v="home"></button><button data-v="import"></button><button data-v="menu"></button><button data-v="cust"></button><button data-v="recipes"></button><button data-v="price"></button><button data-v="buy"></button><button data-v="report"></button><button data-v="settings"></button></div></nav>
 <main class="wrap" id="main"><p>Loading…</p></main>
 <input type="file" id="fileImg" accept="image/*" multiple hidden>
 <input type="file" id="fileJson" accept=".json,application/json" hidden>
@@ -425,7 +426,7 @@ const cutList=()=>{const c=set().cutleryList;return Array.isArray(c)?c:CUTS};
 const RST={'示范':'demo','草稿':'draft','AI估算':'ai','已确认':'ok'};
 
 /* ---------- storage: claude db when available, else this browser ---------- */
-const COLS=['orders','recipes','ingredients','purchases','settings','pricebook','customers'];
+const COLS=['orders','recipes','ingredients','purchases','settings','pricebook','customers','menus'];
 let S={};COLS.forEach(c=>S[c]={});
 let db=null,mode='local';
 const LK='tasty-catering-v1';
@@ -884,7 +885,7 @@ function render(){document.documentElement.lang=['zh','en','ms'][LANG];
   $('#mode').textContent=(mode==='db'?t('modeDb'):t('modeLocal'))+(ADM()?'':' · '+t('staffRole'));
   document.querySelectorAll('#tabs button').forEach(b=>b.hidden=!ADM()&&!['home','buy','settings'].includes(b.dataset.v));if(!ADM()&&!['home','order','buy','settings'].includes(V.v))V.v='home';
   /* one bad record must never freeze the whole app: show the error instead of a stuck page */
-  try{({home:vHome,import:vImport,order:vOrder,orderupd:vOrderUpd,orderedit:vOrderEdit,recipes:vRecipes,recipe:vRecipe,price:vPrice,cust:vCust,custedit:vCustEdit,buy:vBuy,report:vReport,settings:vSettings}[V.v]||vHome)($('#main'))}
+  try{({home:vHome,import:vImport,order:vOrder,orderupd:vOrderUpd,orderedit:vOrderEdit,recipes:vRecipes,recipe:vRecipe,price:vPrice,menu:vMenu,cust:vCust,custedit:vCustEdit,buy:vBuy,report:vReport,settings:vSettings}[V.v]||vHome)($('#main'))}
   catch(e){console.error(e);$('#main').innerHTML='<div class="pendbox">'+esc(t('viewErr'))+'<br><small>'+esc(e&&e.message||String(e))+'</small></div>'}}
 const dateBlock=s=>{const d=parseD(s);return '<div class="dblock">'+(d?'<div class="d">'+d.getDate()+'</div><div class="m">'+(LANG===0?(d.getMonth()+1)+'月':['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()])+'</div><div class="m">'+(LANG===0?'周':'')+WD[LANG][d.getDay()]+'</div>':'<div class="d">?</div><div class="m">'+esc(t('tbc'))+'</div>')+'</div>'};
 const qtyText=o=>o.service==='packed'?totalPacks(o)+' '+t('packs'):(headcount(o)||'?')+' '+t('pax');
@@ -1204,7 +1205,7 @@ function vImport(m){m.innerHTML='<h2>'+esc(t('importTitle'))+'</h2><p class="mut
       /* every order from the screenshot is saved: clear the import and open the saved order */
       if(IMP.results.every(x=>x._saved)){IMP.imgs.forEach(i=>{try{URL.revokeObjectURL(i.url)}catch(e){}});IMP.imgs=[];IMP.results=null;IMP.err='';go({v:'order',id:c.id,sub:'over'})}else render()};
     const sk=p.querySelector('[data-skip]');if(sk)sk.onclick=()=>{IMP.results.splice(+p.dataset.r,1);const sv2=IMP.results.filter(x=>x._saved);if(sv2.length&&sv2.length===IMP.results.length){const last=list('orders').filter(x=>sv2.some(y=>y.no===x.no)).pop();IMP.imgs=[];IMP.results=null;IMP.err='';go(last?{v:'order',id:last.id,sub:'over'}:{v:'home'})}else render()}})}
-function addImgs(files){if(ADM()&&V.v==='recipe'&&V._shot){V._shot(files);return}if(ADM()&&(V.v==='order'||V.v==='orderupd')&&S.orders[V.id]){updAdd(V.id,files);return}[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>IMP.imgs.push({blob:f,url:URL.createObjectURL(f)}));IMP.results=null;IMP.err='';if(V.v!=='import')V={v:'import'};render()}
+function addImgs(files){if(ADM()&&V.v==='menu'){menuImport([...files]);return}if(ADM()&&V.v==='recipe'&&V._shot){V._shot(files);return}if(ADM()&&(V.v==='order'||V.v==='orderupd')&&S.orders[V.id]){updAdd(V.id,files);return}[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>IMP.imgs.push({blob:f,url:URL.createObjectURL(f)}));IMP.results=null;IMP.err='';if(V.v!=='import')V={v:'import'};render()}
 $('#fileImg').onchange=e=>{addImgs(e.target.files);e.target.value=''};
 document.addEventListener('paste',e=>{const fs=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/')).map(i=>i.getAsFile());if(fs.length){e.preventDefault();addImgs(fs)}});
 const AIPROMPT=(n=1)=>`You are the order-entry assistant for a Malaysian catering / buffet business. ${n>1?'These '+n+' images are WhatsApp order screenshots, in the order they were taken (Malay / English / Chinese mixed). One order may continue across several screenshots: merge those parts into ONE order. Different customers or different events are separate orders.':'The image is a WhatsApp order screenshot (Malay / English / Chinese mixed).'} One image may contain several orders (each message usually starts with the customer name). Ignore system lines such as "message deleted", "pinned", timestamps.
@@ -1515,6 +1516,156 @@ function vPrice(m){const rs=list('pricebook').sort((a,b)=>String(a.name||'').loc
     try{const r=await sample.json('You are pricing advisor for a Malaysian catering / buffet business. List 18-24 common kinds of catering dishes the way an economy-rice (nasi campur / 经济饭) stall groups them by main ingredient and cooking style (for example beef dish, mutton dish, chicken dish, fried chicken, fish dish, prawn dish, squid, vegetable dish, egg dish, tofu, plain rice, fried rice / nasi lemak, fried noodles / bihun, soup, fruit, kuih, dessert, hot drink, cold drink). For each give a realistic current Malaysian catering SELLING price for one person\'s portion in RM (not cost), and a short note with example dishes. Name each in English plus Chinese, like "Beef dish 牛肉菜". Skip anything already in this list: '+JSON.stringify(list('pricebook').map(x=>x.name))+'\nReply JSON only: {"items":[{"name":string,"price":number,"note":string}]}',{modelTier:'default'});
       let n=0;(r&&r.items||[]).forEach(x=>{if(!x||!x.name||num(x.price)==null||list('pricebook').some(y=>norm(y.name)===norm(x.name)))return;put('pricebook',{id:uid(),name:String(x.name),price:String(num(x.price)),note:String(x.note||''),src:'ai'},true);n++});toast(t('pbAdded',{n}));render()}
     catch(e){b.disabled=false;msg.textContent=t('aiFail')+(e.message||e.code)}}}
+/* ---------- menus (菜单): AI menu recommendation from budget + headcount, and a menu library imported from PDF menus ---------- */
+Object.assign(L,{
+tab_menu:['菜单推荐','Menu ideas','Cadangan menu'],
+mrTitle:['AI 推荐菜单','AI menu suggestions','Cadangan menu AI'],
+mrHint:['客人只给预算和人数时用：AI 从你的菜单库、配方和估价库里挑菜，配出 A / B / C 三个方案（A 省钱一点，B 刚好预算，C 稍微加价的升级版）。','When a customer only gives a budget and headcount: AI picks dishes from your menu library, recipes and price guide and builds options A / B / C (A a little cheaper, B on budget, C a small upgrade).','Bila pelanggan hanya beri bajet dan bilangan orang: AI pilih hidangan daripada pustaka menu, resipi dan panduan harga, dan susun pilihan A / B / C.'],
+mrPax:['人数','Pax','Bil. orang'],mrBudget:['预算 RM','Budget RM','Bajet RM'],mrPerPax:['每人','per pax','seorang'],mrTotal:['总额','total','jumlah'],
+mrReq:['客人要求（可不填）','Customer requests (optional)','Permintaan pelanggan (pilihan)'],
+mrReqPh:['例：Majlis tahlil，不要牛肉，一定要 nasi minyak，要有水果','e.g. tahlil, no beef, must have nasi minyak, include fruit','cth. majlis tahlil, tiada daging lembu, mesti ada nasi minyak'],
+mrGo:['AI 推荐','Suggest menus','Cadangkan menu'],mrBusy:['AI 正在配菜单…','AI is putting menus together…','AI sedang menyusun menu…'],
+mrNeed:['请填人数和预算。','Enter pax and budget.','Isi bilangan orang dan bajet.'],
+mrBudgetPax:['= 每人 {x}','= {x} per pax','= {x} seorang'],
+mrDishes:['菜式（一行一道，可以改）','Dishes (one per line, editable)','Hidangan (satu baris satu)'],
+mrPrice:['每人售价 RM','Price per pax RM','Harga seorang RM'],
+mrSum:['总价','Total','Jumlah'],
+mrCost:['食材成本约 {x}/人 · 毛利约 {p}%（{n}/{m} 道菜有配方）','Food cost about {x}/pax · margin about {p}% ({n}/{m} dishes have recipes)','Kos bahan lebih kurang {x}/orang · margin {p}% ({n}/{m} hidangan ada resipi)'],
+mrNoCost:['还没有配方可算成本','No recipes yet to estimate cost','Belum ada resipi untuk kira kos'],
+mrFromLib:['参考菜单库：','From library: ','Dari pustaka: '],mrNew:['还没有配方：','No recipe yet: ','Belum ada resipi: '],
+mrMake:['用这个方案建订单','Create order from this','Buat pesanan'],
+mrCopy:['复制给客人（WhatsApp）','Copy for customer (WhatsApp)','Salin untuk pelanggan (WhatsApp)'],
+mrCopyHint:['复制的文字是 {x}，礼貌正式，可以直接贴给客人。','The copied text is in {x}, polite and ready to paste to the customer.','Teks disalin dalam {x}, sopan dan sedia dihantar.'],
+mrOver:['超出预算','over budget','melebihi bajet'],
+ml_title:['菜单库','Menu library','Pustaka menu'],
+mlHint:['把你的 PDF 菜单（或菜单照片 / 截图）导入这里，AI 推荐菜单时会照你真正卖的套餐和价位来配。','Import your PDF menus (or photos / screenshots) here so suggestions follow the packages and prices you really sell.','Import menu PDF (atau gambar) supaya cadangan ikut pakej dan harga sebenar anda.'],
+mlImport:['📄 导入 PDF / 图片','📄 Import PDF / images','📄 Import PDF / gambar'],mlAdd:['+ 新增套餐','+ Add package','+ Tambah pakej'],
+mlEmpty:['菜单库还是空的。没有也可以用 AI 推荐，有的话会更准。','The library is empty. Suggestions still work, but are better with your menus.','Pustaka kosong. Cadangan masih boleh dibuat.'],
+mlReading:['正在读取 {x}…','Reading {x}…','Membaca {x}…'],mlAdded:['已加入 {n} 个套餐','Added {n} packages','{n} pakej ditambah'],
+mlNoText:['读不到这个 PDF，请改用截图。','Could not read this PDF; please use screenshots instead.','PDF tidak dapat dibaca; sila guna tangkapan skrin.'],
+mlName:['套餐名','Package name','Nama pakej'],mlPrice:['价格 RM','Price RM','Harga RM'],mlPer:['单位','Per','Per'],mlMin:['最少人数','Min pax','Min orang'],
+mlDishes:['菜式（一行一道）','Dishes (one per line)','Hidangan (satu baris satu)'],mlNote:['备注','Note','Nota'],mlSrc:['来源','Source','Sumber'],
+mlPerPax:['每人','per pax','seorang'],mlPerTable:['每桌','per table','semeja'],mlPerPack:['每份','per pack','sebungkus'],mlDishN:['{n} 道菜','{n} dishes','{n} hidangan']
+});
+const MLOPEN=new Set();
+const isDrinkName=d=>/\b(air|teh|kopi|drinks?|juice|jus|sirap|minuman|cordial)\b|饮料|茶|咖啡/i.test(d);
+let MREC={pax:'',budget:'',bmode:'pax',service:'buffet',req:'',res:null,busy:false,err:'',msg:''};
+const mrPPP=()=>{const p=num(MREC.pax),b=num(MREC.budget);if(!p||!b)return null;return MREC.bmode==='total'?b/p:b};
+const mrLines=s=>String(s||'').split('\n').map(x=>x.replace(/^[\s•\-*·\d.)]+/,'').trim()).filter(Boolean);
+/* food cost of a menu from the kitchen's recipes: a test order of this headcount through calc() */
+function mrCost(dishes,pax,service){const n=num(pax)||100;const o={...blankOrder(),pax:String(n),service:service||'buffet',items:dishes.map(d=>({name:d,qty:'',unit:'',kind:isDrinkName(d)?'drink':'food'}))};
+  try{const c=calc(o);const food=o.items.filter(isFood).length;const matched=food-c.unmatched.length;if(!matched)return null;return{perPax:(c.food+c.outCost)/n,matched,food}}catch(e){return null}}
+async function mrRun(){const sample=await (window.claude?.use?.('sample')??null);if(!sample){MREC.err=t('noAI');render();return}
+  const ppp=mrPPP();if(!ppp){MREC.err=t('mrNeed');render();return}
+  MREC.busy=true;MREC.err='';MREC.res=null;render();
+  const lang=['Chinese','English','Malay'][LANG];const pax=num(MREC.pax);
+  const lib=list('menus').filter(x=>x.name).map(x=>({name:x.name,price:num(x.price),per:x.per||'pax',min_pax:num(x.minPax),service:x.service||'',dishes:mrLines(x.dishes),note:x.note||''}));
+  const pb=list('pricebook').filter(x=>x.name&&num(x.price)!=null).map(x=>({name:x.name,price_per_pax:num(x.price),note:x.note||''}));
+  const rec=list('recipes').map(r=>r.name+(r.aliases?' ('+r.aliases+')':''));
+  const svc={buffet:'buffet',round_table:'Chinese round-table dinner (10 pax per table)',packed:'individual packed meal boxes',other:'catering'}[MREC.service]||'buffet';
+  const prompt='You are the menu planner of a Malaysian catering / buffet business. A customer gave only a budget and a headcount. Propose exactly 3 menu options for them.\n'+
+   'Event: '+svc+'. Headcount: '+pax+'. Budget: RM '+(Math.round(ppp*100)/100)+' per person (RM '+Math.round(ppp*pax)+' in total).\n'+
+   'Customer requests: '+(MREC.req.trim()||'none')+'\n'+
+   'This business\'s own menu packages (name, price, what the price is per, dishes): '+JSON.stringify(lib).slice(0,12000)+'\n'+
+   'This business\'s price guide (selling price per person for one dish of each kind, RM, like an economy-rice stall): '+JSON.stringify(pb).slice(0,5000)+'\n'+
+   'Dishes the kitchen already has recipes for: '+JSON.stringify(rec).slice(0,5000)+'\n'+
+   'Rules: Option A is a little cheaper than the budget (about 85-95% of it), option B uses the budget (90-100%), option C is a small upgrade (100-115%). Build each option the way a Malaysian caterer would for this event: a rice or noodle base, mains, vegetables, and where the budget allows dessert / fruit / kuih and a drink. Prefer the business\'s own packages and price levels: when a package fits, base the option on it and adjust it. Prefer dishes the kitchen has recipes for; you may add common Malaysian dishes when needed. Follow the customer requests. Do not include pork, lard or alcohol unless the requests ask for it. Price each dish per person from the price guide where an entry fits, else a realistic Malaysian catering selling price. The option price per person is a sensible package price near the sum of its dish prices and the business\'s own package prices, rounded to the nearest RM 0.50. If the budget is too low for a proper menu, still give the best you can and say so politely in "note". Dish names: write them the way this business does (Malay / English, as in its packages and recipes).\n'+
+   'Reply JSON only: {"options":[{"label":"A"|"B"|"C","name_en":"short customer-facing package name in English","name_ms":"the same in Malay","price_per_pax":number,"based_on":"name of the library package it is based on, or null","dishes":[{"name":string,"price_per_pax":number}],"why":"one short sentence in '+lang+' on why this option"}],"note":"one short sentence in '+lang+'"}';
+  try{const r=await sample.json(prompt,{modelTier:'default'});
+    const rn=s=>String(s||'').trim();
+    MREC.res={note:rn(r&&r.note),opts:(r&&r.options||[]).slice(0,3).map((x,k)=>({label:rn(x.label)||'ABC'[k],nameEn:rn(x.name_en),nameMs:rn(x.name_ms),price:num(x.price_per_pax)!=null?String(num(x.price_per_pax)):'',basedOn:rn(x.based_on),why:rn(x.why),dishes:(x.dishes||[]).map(d=>rn(d&&d.name||d)).filter(Boolean).join('\n')}))};
+    if(!MREC.res.opts.length)MREC.err=t('aiFail')}
+  catch(e){MREC.err=t('aiFail')+(e.message||e.code)}
+  MREC.busy=false;render()}
+/* polite customer-facing text for WhatsApp, in the print language (English / Malay) */
+function mrText(){const r=MREC.res;if(!r)return '';const ms=(num(set().printLang)===2);const pax=num(MREC.pax);
+  const h=ms?'Tuan / Puan,\n\nTerima kasih atas pertanyaan anda. Untuk '+pax+' orang, kami ingin mencadangkan pilihan menu berikut:':'Dear Sir / Madam,\n\nThank you for your enquiry. For '+pax+' pax, we would like to propose the following menu options:';
+  const body=r.opts.map(o=>{const nm=ms?(o.nameMs||o.nameEn):(o.nameEn||o.nameMs);return '*'+(ms?'Pilihan ':'Option ')+o.label+(nm?' – '+nm:'')+'*'+(num(o.price)?' (RM'+money(num(o.price))+(ms?' seorang':' per pax')+')':'')+'\n'+mrLines(o.dishes).map(d=>'• '+d).join('\n')}).join('\n\n');
+  const f=ms?'Harga adalah tertakluk kepada pengesahan akhir. Sila maklumkan pilihan yang sesuai, dan kami dengan sukacitanya akan menyediakan sebut harga.\n\nTerima kasih.':'Prices are subject to final confirmation. Kindly let us know which option you prefer, and we will be pleased to prepare a quotation.\n\nThank you.';
+  return h+'\n\n'+body+'\n\n'+f+(set().business?'\n'+set().business:'')}
+function mrMake(x){const o=blankOrder();const pax=num(MREC.pax);
+  Object.assign(o,{pax:pax?String(pax):'',service:MREC.service||'buffet',priceMode:'set',pricePerPax:x.price||'',
+    items:mrLines(x.dishes).map(d=>({name:d,nameZh:'',qty:'',unit:'',unitPrice:'',kind:isDrinkName(d)?'drink':'food',inv:'1',note:''})),
+    rawText:'AI menu option '+x.label+(x.basedOn?' (based on '+x.basedOn+')':'')+(MREC.req.trim()?'\nRequests: '+MREC.req.trim():'')});
+  if(o.service==='round_table'&&pax){o.paxPerTable='10';o.tables=String(Math.ceil(pax/10))}
+  const nm=num(set().printLang)===2?(x.nameMs||x.nameEn):(x.nameEn||x.nameMs);if(nm)o.descOv={pkg:{desc:nm}};
+  go({v:'orderedit',draft:o,isNew:true})}
+function vMenu(m){const r=MREC,ppp=mrPPP(),lib=list('menus').sort((a,b)=>(num(a.price)||0)-(num(b.price)||0)||String(a.name||'').localeCompare(String(b.name||'')));
+  const svOpt=v=>SERVICES.map(s=>'<option value="'+s+'"'+(s===v?' selected':'')+'>'+esc(t('sv_'+s))+'</option>').join('');
+  let h='<div class="row"><h2>'+esc(t('mrTitle'))+'</h2></div><p class="mute" style="margin-top:-6px;font-size:14px">'+esc(t('mrHint'))+'</p>'+
+  '<div class="panel"><div class="row" style="align-items:end;gap:10px;flex-wrap:wrap"><label class="f" style="width:110px">'+esc(t('mrPax'))+'<input id="mrPax" type="number" min="1" value="'+esc(r.pax)+'"></label>'+
+  '<label class="f" style="width:130px">'+esc(t('mrBudget'))+'<input id="mrBud" type="number" min="0" step="0.5" value="'+esc(r.budget)+'"></label>'+
+  '<span><button class="btn sm'+(r.bmode==='pax'?' on':'')+'" data-bm="pax">'+esc(t('mrPerPax'))+'</button><button class="btn sm'+(r.bmode==='total'?' on':'')+'" data-bm="total">'+esc(t('mrTotal'))+'</button></span>'+
+  '<label class="f" style="width:170px">'+esc(t('service'))+'<select id="mrSv">'+svOpt(r.service)+'</select></label>'+
+  '<span class="mute" id="mrPpp">'+(ppp&&r.bmode==='total'?esc(t('mrBudgetPax',{x:rm(ppp)})):'')+'</span></div>'+
+  '<label class="f" style="margin-top:8px">'+esc(t('mrReq'))+'<input id="mrReq" value="'+esc(r.req)+'" placeholder="'+esc(t('mrReqPh'))+'"></label>'+
+  '<div class="row" style="margin-top:10px"><button class="btn pri" id="mrGo"'+(r.busy?' disabled':'')+'>'+esc(r.busy?t('mrBusy'):t('mrGo'))+'</button><span class="mute">'+esc(r.err)+'</span></div></div>';
+  if(r.res){const pax=num(r.pax);
+    h+=(r.res.note?'<p class="mute" style="margin:10px 0 0">'+esc(r.res.note)+'</p>':'')+'<div class="mrgrid">'+r.res.opts.map((x,k)=>{const ds=mrLines(x.dishes);const c=mrCost(ds,pax,r.service);const pr=num(x.price);
+      const libN=x.basedOn?'<div class="mute" style="font-size:13px">'+esc(t('mrFromLib'))+esc(x.basedOn)+'</div>':'';
+      const noRec=ds.filter(d=>!matchRecipes(d).length);
+      return '<div class="panel mrcard" data-o="'+k+'"><div class="row"><h3 style="margin:0">'+esc(x.label)+' · '+esc(LANG===2?(x.nameMs||x.nameEn):(x.nameEn||x.nameMs))+'</h3></div>'+(x.why?'<p class="mute" style="font-size:13px;margin:4px 0 6px">'+esc(x.why)+'</p>':'')+
+      '<div class="row" style="align-items:end"><label class="f" style="width:130px">'+esc(t('mrPrice'))+'<input data-mp type="number" step="0.5" min="0" value="'+esc(x.price)+'"></label><span><b>'+esc(t('mrSum'))+' '+rm(pr&&pax?pr*pax:null)+'</b>'+(pr&&ppp&&pr>ppp+0.001?' <span class="chip pend">'+esc(t('mrOver'))+'</span>':'')+'</span></div>'+
+      '<label class="f" style="margin-top:8px">'+esc(t('mrDishes'))+'<textarea data-md rows="'+Math.max(5,ds.length+1)+'">'+esc(x.dishes)+'</textarea></label>'+libN+
+      (noRec.length?'<div class="mute" style="font-size:13px">'+esc(t('mrNew'))+esc(noRec.join(', '))+'</div>':'')+
+      '<div class="mute" style="font-size:13px;margin-top:4px">'+(c?esc(t('mrCost',{x:rm(c.perPax),p:pr?Math.round((pr-c.perPax)/pr*100):'?',n:c.matched,m:c.food})):esc(t('mrNoCost')))+'</div>'+
+      '<div class="row" style="margin-top:10px"><button class="btn pri sm" data-mk>'+esc(t('mrMake'))+'</button></div></div>'}).join('')+'</div>'+
+    '<div class="row" style="margin-top:10px"><button class="btn" id="mrCopy">'+esc(t('mrCopy'))+'</button><span class="mute" style="font-size:13px">'+esc(t('mrCopyHint',{x:num(set().printLang)===2?'Bahasa Melayu':'English'}))+'</span></div><textarea id="mrTxt" hidden rows="10" style="width:100%;margin-top:8px"></textarea>'}
+  /* menu library */
+  h+='<div class="row" style="margin-top:26px"><h2>'+esc(t('ml_title'))+'</h2><span class="sp"></span><button class="btn" id="mlImp">'+esc(t('mlImport'))+'</button><button class="btn pri" id="mlAdd">'+esc(t('mlAdd'))+'</button><input type="file" id="mlFile" accept="application/pdf,.pdf,image/*" multiple hidden></div><p class="mute" style="margin-top:-6px;font-size:14px">'+esc(t('mlHint'))+'</p><p class="mute" id="mlMsg" style="font-size:13px">'+esc(r.msg)+'</p>'+
+  (lib.length?lib.map(x=>{const n=mrLines(x.dishes).length;const per=x.per==='table'?'mlPerTable':x.per==='pack'?'mlPerPack':'mlPerPax';
+    return '<details class="panel mlrow" data-id="'+esc(x.id)+'" style="margin-bottom:8px"'+(MLOPEN.has(x.id)?' open':'')+'><summary><b>'+esc(x.name||'—')+'</b> · '+(num(x.price)!=null?rm(num(x.price))+' '+esc(t(per)):'RM ?')+' · '+esc(t('mlDishN',{n}))+(x.src&&x.src!=='me'?' <span class="chip">'+esc(x.src)+'</span>':'')+'</summary>'+
+    '<div class="row" style="align-items:end;flex-wrap:wrap;gap:8px;margin-top:8px"><label class="f" style="flex:1;min-width:200px">'+esc(t('mlName'))+'<input data-p="name" value="'+esc(x.name)+'"></label><label class="f" style="width:110px">'+esc(t('mlPrice'))+'<input data-p="price" type="number" step="0.1" min="0" value="'+esc(x.price)+'"></label>'+
+    '<label class="f" style="width:110px">'+esc(t('mlPer'))+'<select data-p="per">'+[['pax','mlPerPax'],['table','mlPerTable'],['pack','mlPerPack']].map(([v,k])=>'<option value="'+v+'"'+((x.per||'pax')===v?' selected':'')+'>'+esc(t(k))+'</option>').join('')+'</select></label>'+
+    '<label class="f" style="width:100px">'+esc(t('mlMin'))+'<input data-p="minPax" type="number" min="0" value="'+esc(x.minPax)+'"></label><label class="f" style="width:150px">'+esc(t('service'))+'<select data-p="service"><option value=""></option>'+svOpt(x.service)+'</select></label></div>'+
+    '<label class="f" style="margin-top:8px">'+esc(t('mlDishes'))+'<textarea data-p="dishes" rows="'+Math.max(4,n+1)+'">'+esc(x.dishes)+'</textarea></label><label class="f" style="margin-top:8px">'+esc(t('mlNote'))+'<input data-p="note" value="'+esc(x.note)+'"></label>'+
+    '<div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn sm warn" data-del>'+esc(t('del'))+'</button></div></details>'}).join(''):'<div class="empty">'+esc(t('mlEmpty'))+'</div>');
+  m.innerHTML=h;
+  const rd=()=>{r.pax=$('#mrPax').value;r.budget=$('#mrBud').value;r.req=$('#mrReq').value;r.service=$('#mrSv').value};
+  ['#mrPax','#mrBud','#mrReq'].forEach(s=>$(s).oninput=()=>{rd();const p=mrPPP();$('#mrPpp').textContent=p&&r.bmode==='total'?t('mrBudgetPax',{x:rm(p)}):''});
+  $('#mrSv').onchange=rd;
+  m.querySelectorAll('[data-bm]').forEach(b=>b.onclick=()=>{rd();r.bmode=b.dataset.bm;render()});
+  $('#mrGo').onclick=()=>{rd();mrRun()};
+  m.querySelectorAll('.mrcard').forEach(c=>{const x=r.res.opts[+c.dataset.o];
+    c.querySelector('[data-mp]').onchange=e=>{x.price=e.target.value.trim();render()};
+    c.querySelector('[data-md]').onchange=e=>{x.dishes=e.target.value;render()};
+    c.querySelector('[data-mk]').onclick=()=>{x.price=c.querySelector('[data-mp]').value.trim();x.dishes=c.querySelector('[data-md]').value;mrMake(x)}});
+  if($('#mrCopy'))$('#mrCopy').onclick=async()=>{const txt=mrText();try{await navigator.clipboard.writeText(txt);toast(t('copied'))}catch(e){const a=$('#mrTxt');a.hidden=false;a.value=txt;a.select()}};
+  m.querySelectorAll('.mlrow').forEach(d=>{const id=d.dataset.id;
+    d.ontoggle=()=>{if(d.open)MLOPEN.add(id);else MLOPEN.delete(id)};
+    d.querySelectorAll('[data-p]').forEach(el=>el.onchange=()=>{const y=clean(S.menus[id]);y[el.dataset.p]=el.value.trim();y.src=y.src||'me';MLOPEN.add(id);put('menus',y)});
+    d.querySelector('[data-del]').onclick=()=>confirmBox(t('delete')+'?',()=>del('menus',id))});
+  $('#mlAdd').onclick=()=>{const id=uid();MLOPEN.add(id);put('menus',{id,name:'',price:'',per:'pax',minPax:'',service:'',dishes:'',note:'',src:''})};
+  $('#mlImp').onclick=()=>$('#mlFile').click();
+  $('#mlFile').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)menuImport(f)}}
+/* PDF → text (pdf.js) or page images when the PDF is scanned; images as they are; AI turns them into packages */
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+async function pdfRead(file){await loadJs(PDFJS+'pdf.min.js');const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+  const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const n=Math.min(doc.numPages,16);const texts=[],imgs=[];
+  for(let p=1;p<=n;p++){const pg=await doc.getPage(p);const tc=await pg.getTextContent();let s='',y=null;tc.items.forEach(it=>{const yy=it.transform&&it.transform[5];if(y!=null&&yy!=null&&Math.abs(yy-y)>2)s+='\n';else if(s&&!/\s$/.test(s))s+=' ';s+=it.str;y=yy});s=s.replace(/[ \t]+/g,' ').trim();
+    if(s.replace(/\s/g,'').length>=40)texts.push('--- page '+p+' ---\n'+s);
+    else if(imgs.length<8){const vp=pg.getViewport({scale:1.6});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;imgs.push(await new Promise(res=>c.toBlob(res,'image/jpeg',0.85)))}}
+  return{texts,imgs}}
+const ML_PROMPT=src=>'You read the menu of a Malaysian catering / buffet business ('+src+'). List every menu package / set / option with its price. For each: "name" as printed (e.g. "Package A", "Set Nasi Minyak", "Menu RM15"); "price" = the number in RM; "per" = "pax" (per person / per head / seorang), "table" (per table / semeja) or "pack" (per pack / box / bungkus); "min_pax" = minimum order if printed, else null; "service" = "buffet", "packed", "round_table" or "other"; "dishes" = every dish / drink in that package, one string each, as printed (keep Malay / English names; for a choice like "Ayam Masak Merah / Kari Ayam" keep it as one line); "note" = short extra conditions printed (e.g. "Free delivery within 10 km", "choose 1 of the meat dishes"), else "". Skip things that are not food packages (contact details, terms). If an à la carte list has prices per dish rather than packages, make one entry per section with the dishes and put the per-dish prices in note.\nReply JSON only: {"packages":[{"name":string,"price":number|null,"per":"pax"|"table"|"pack","min_pax":number|null,"service":string,"dishes":[string],"note":string}]}';
+async function menuImport(files){const sample=await (window.claude?.use?.('sample')??null);if(!sample){MREC.msg=t('noAI');render();return}
+  let n=0;const say=s=>{MREC.msg=s;const e=$('#mlMsg');if(e)e.textContent=s};
+  const addAll=(r,src)=>{(r&&r.packages||[]).forEach(x=>{if(!x||!x.name)return;const ds=(x.dishes||[]).map(d=>String(d).trim()).filter(Boolean);const price=num(x.price);
+    if(list('menus').some(y=>norm(y.name)===norm(x.name)&&num(y.price)===price))return;
+    put('menus',{id:uid(),name:String(x.name),price:price!=null?String(price):'',per:['pax','table','pack'].includes(x.per)?x.per:'pax',minPax:num(x.min_pax)!=null?String(num(x.min_pax)):'',service:SERVICES.includes(x.service)?x.service:'',dishes:ds.join('\n'),note:String(x.note||''),src},true);n++})};
+  try{const pics=[];
+    for(const f of files){
+      if(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)){say(t('mlReading',{x:f.name}));let d;try{d=await pdfRead(f)}catch(e){say(t('mlNoText')+' ('+(e.message||e)+')');continue}
+        if(!d.texts.length&&!d.imgs.length){say(t('mlNoText'));continue}
+        /* text pages in chunks that fit one AI call */
+        let chunk='';const flush=async()=>{if(!chunk)return;const r=await sample.json(ML_PROMPT('text taken from the PDF "'+f.name+'"')+'\n\nMenu text:\n'+chunk,{modelTier:'default'});addAll(r,f.name);chunk=''};
+        for(const s of d.texts){if(chunk.length+s.length>12000)await flush();chunk+=(chunk?'\n':'')+s.slice(0,12000)}await flush();
+        d.imgs.forEach(b=>pics.push({b,src:f.name}))}
+      else if(/^image\//.test(f.type))pics.push({b:f,src:f.name||'image'})}
+    for(let a=0;a<pics.length;a+=4){const g=pics.slice(a,a+4);say(t('mlReading',{x:g.map(x=>x.src).filter((v,i,s)=>s.indexOf(v)===i).join(', ')}));
+      const r=await sample.json(ML_PROMPT(g.length>1?'these '+g.length+' images are pages of the menu':'the image is a page of the menu'),{images:g.map(x=>x.b),modelTier:'default'});addAll(r,g[0].src)}
+    MREC.msg=t('mlAdded',{n})}
+  catch(e){MREC.msg=t('aiFail')+(e.message||e.code)}
+  render()}
 /* ---------- settings panels: Google Calendar connection + staff accounts (cloud, admin) ---------- */
 let GCCALS=null,GCMSG='';
 const gcRedirect=()=>location.origin+'/';
