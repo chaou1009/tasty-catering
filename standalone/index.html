@@ -1605,6 +1605,8 @@ mrRulesSave:['保存规则','Save rules','Simpan'],mrLearn:['参考了 {n} 张�
 mrHalal:['Halal 餐厅：AI 永远不会放猪肉、猪油和酒。','Halal kitchen: AI never suggests pork, lard or alcohol.','Dapur halal: AI tidak akan cadangkan babi, lemak babi atau alkohol.'],
 mrCalc:['AI 算法：','AI pricing: ','Kiraan AI: '],
 mlDelSrc:['删除「{x}」导入的全部（{n}）','Delete all from “{x}” ({n})','Padam semua dari “{x}” ({n})'],
+mrCopyCust:['📋 复制给客人','📋 Copy for customer','📋 Salin untuk pelanggan'],mrCopyBoss:['📋 复制给老板（中文）','📋 Copy for boss (Chinese)','📋 Salin untuk bos'],mrCopyAll:['复制全部方案给客人（WhatsApp）','Copy all options for customer (WhatsApp)','Salin semua pilihan untuk pelanggan'],
+mrNoPrice:['食材价钱还不齐：{n} 种主料没有采购价，成本暂时算不准（{m}/{k} 道菜有配方）','Ingredient prices incomplete: {n} main ingredients have no purchase price yet, so cost can’t be estimated ({m}/{k} dishes have recipes)','Harga bahan belum lengkap: {n} bahan utama tiada harga ({m}/{k} hidangan ada resipi)'],
 mlPerPax:['每人','per pax','seorang'],mlPerTable:['每桌','per table','semeja'],mlPerPack:['每份','per pack','sebungkus'],mlDishN:['{n} 道菜','{n} dishes','{n} hidangan']
 });
 const MLOPEN=new Set();
@@ -1618,7 +1620,7 @@ const mrPPP=()=>{const p=num(MREC.pax),b=num(MREC.budget);if(!p||!b)return null;
 const mrLines=s=>String(s||'').split('\n').map(x=>x.replace(/^[\s•\-*·\d.)]+/,'').trim()).filter(Boolean);
 /* food cost of a menu from the kitchen's recipes: a test order of this headcount through calc() */
 function mrCost(dishes,pax,service){const n=num(pax)||100;const o={...blankOrder(),pax:String(n),service:service||'buffet',items:dishes.map(d=>({name:d,qty:'',unit:'',kind:isDrinkName(d)?'drink':'food'}))};
-  try{const c=calc(o);const food=o.items.filter(isFood).length;const matched=food-c.unmatched.length;if(!matched)return null;return{perPax:(c.food+c.outCost)/n,matched,food}}catch(e){return null}}
+  try{const c=calc(o);const food=o.items.filter(isFood).length;const matched=food-c.unmatched.length;if(!matched)return null;const miss=c.lines.filter(l=>l.main&&l.cost==null).length;return{perPax:(c.food+c.outCost)/n,matched,food,miss}}catch(e){return null}}
 async function mrRun(){const sample=await (window.claude?.use?.('sample')??null);if(!sample){MREC.err=t('noAI');render();return}
   const ppp=mrPPP();if(!ppp){MREC.err=t('mrNeed');render();return}
   MREC.busy=true;MREC.err='';MREC.res=null;render();
@@ -1645,11 +1647,14 @@ async function mrRun(){const sample=await (window.claude?.use?.('sample')??null)
   catch(e){MREC.err=t('aiFail')+(e.message||e.code)}
   MREC.busy=false;render()}
 /* polite customer-facing text for WhatsApp, in the print language (English / Malay) */
-function mrText(){const r=MREC.res;if(!r)return '';const ms=(num(set().printLang)===2);const pax=num(MREC.pax);
-  const h=ms?'Tuan / Puan,\n\nTerima kasih atas pertanyaan anda. Untuk '+pax+' orang, kami ingin mencadangkan pilihan menu berikut:':'Dear Sir / Madam,\n\nThank you for your enquiry. For '+pax+' pax, we would like to propose the following menu options:';
-  const body=r.opts.map(o=>{const nm=ms?(o.nameMs||o.nameEn):(o.nameEn||o.nameMs);return '*'+(ms?'Pilihan ':'Option ')+o.label+(nm?' – '+nm:'')+'*'+(num(o.price)?' (RM'+money(num(o.price))+(ms?' seorang':' per pax')+')':'')+'\n'+mrLines(o.dishes).map(d=>'• '+d).join('\n')}).join('\n\n');
-  const f=ms?'Harga adalah tertakluk kepada pengesahan akhir. Sila maklumkan pilihan yang sesuai, dan kami dengan sukacitanya akan menyediakan sebut harga.\n\nTerima kasih.':'Prices are subject to final confirmation. Kindly let us know which option you prefer, and we will be pleased to prepare a quotation.\n\nThank you.';
+function mrText(only){const r=MREC.res;if(!r)return '';const opts=only?[only]:r.opts;const ms=(num(set().printLang)===2);const pax=num(MREC.pax);
+  const h=ms?'Tuan / Puan,\n\nTerima kasih atas pertanyaan anda. Untuk '+pax+' orang, kami ingin mencadangkan '+(opts.length>1?'pilihan menu':'menu')+' berikut:':'Dear Sir / Madam,\n\nThank you for your enquiry. For '+pax+' pax, we would like to propose the following menu option'+(opts.length>1?'s':'')+':';
+  const body=opts.map(o=>{const nm=ms?(o.nameMs||o.nameEn):(o.nameEn||o.nameMs);return '*'+(opts.length>1?(ms?'Pilihan ':'Option ')+o.label+(nm?' – '+nm:''):(nm||'Menu'))+'*'+(num(o.price)?' (RM'+money(num(o.price))+(ms?' seorang':' per pax')+')':'')+'\n'+mrLines(o.dishes).map(d=>'• '+d).join('\n')}).join('\n\n');
+  const f=ms?'Harga adalah tertakluk kepada pengesahan akhir. '+(opts.length>1?'Sila maklumkan pilihan yang sesuai, dan kami':'Sila maklumkan jika menu ini sesuai, dan kami')+' dengan sukacitanya akan menyediakan sebut harga.\n\nTerima kasih.':'Prices are subject to final confirmation. '+(opts.length>1?'Kindly let us know which option you prefer, and we will':'Kindly let us know if this menu suits you, and we will')+' be pleased to prepare a quotation.\n\nThank you.';
   return h+'\n\n'+body+'\n\n'+f+(set().business?'\n'+set().business:'')}
+function mrBoss(x){const pax=num(MREC.pax),ppp=mrPPP(),pr=num(x.price);
+  return '【菜单方案 '+x.label+' · '+(x.nameEn||x.nameMs)+'】\n人数：'+(pax||'?')+' · '+t('sv_'+(MREC.service||'buffet'))+'\n客人预算：'+(ppp?rm(ppp)+'/人（总 '+rm(ppp*(pax||0))+'）':'?')+'\n建议售价：'+(pr?rm(pr)+'/人，总价 '+rm(pr*(pax||0)):'?')+'\n\n菜式：\n'+mrLines(x.dishes).map(d=>'• '+d).join('\n')+(x.calc?'\n\n算法：'+x.calc:'')+(MREC.req.trim()?'\n客人要求：'+MREC.req.trim():'')+(x.why?'\n'+x.why:'')}
+async function mrCopy(txt){try{await navigator.clipboard.writeText(txt);toast(t('copied'))}catch(e){const a=$('#mrTxt');if(a){a.hidden=false;a.value=txt;a.select()}}}
 function mrMake(x){const o=blankOrder();const pax=num(MREC.pax);
   Object.assign(o,{pax:pax?String(pax):'',service:MREC.service||'buffet',priceMode:'set',pricePerPax:x.price||'',
     items:mrLines(x.dishes).map(d=>({name:d,nameZh:'',qty:'',unit:'',unitPrice:'',kind:isDrinkName(d)?'drink':'food',inv:'1',note:''})),
@@ -1676,9 +1681,9 @@ function vMenu(m){const r=MREC,ppp=mrPPP(),lib=list('menus').sort((a,b)=>(num(a.
       '<div class="row" style="align-items:end"><label class="f" style="width:130px">'+esc(t('mrPrice'))+'<input data-mp type="number" step="0.5" min="0" value="'+esc(x.price)+'"></label><span><b>'+esc(t('mrSum'))+' '+rm(pr&&pax?pr*pax:null)+'</b>'+(pr&&ppp&&pr>ppp+0.001?' <span class="chip pend">'+esc(t('mrOver'))+'</span>':'')+'</span></div>'+
       (x.calc?'<div class="mute" style="font-size:13px;margin-top:4px">'+esc(t('mrCalc'))+esc(x.calc)+'</div>':'')+'<label class="f" style="margin-top:8px">'+esc(t('mrDishes'))+'<textarea data-md rows="'+Math.max(5,ds.length+1)+'">'+esc(x.dishes)+'</textarea></label>'+libN+
       (noRec.length?'<div class="mute" style="font-size:13px">'+esc(t('mrNew'))+esc(noRec.join(', '))+'</div>':'')+
-      '<div class="mute" style="font-size:13px;margin-top:4px">'+(c?esc(t('mrCost',{x:rm(c.perPax),p:pr?Math.round((pr-c.perPax)/pr*100):'?',n:c.matched,m:c.food})):esc(t('mrNoCost')))+'</div>'+
-      '<div class="row" style="margin-top:10px"><button class="btn pri sm" data-mk>'+esc(t('mrMake'))+'</button></div></div>'}).join('')+'</div>'+
-    '<div class="row" style="margin-top:10px"><button class="btn" id="mrCopy">'+esc(t('mrCopy'))+'</button><span class="mute" style="font-size:13px">'+esc(t('mrCopyHint',{x:num(set().printLang)===2?'Bahasa Melayu':'English'}))+'</span></div><textarea id="mrTxt" hidden rows="10" style="width:100%;margin-top:8px"></textarea>'}
+      '<div class="mute" style="font-size:13px;margin-top:4px">'+(!c?esc(t('mrNoCost')):c.miss?esc(t('mrNoPrice',{n:c.miss,m:c.matched,k:c.food})):esc(t('mrCost',{x:rm(c.perPax),p:pr?Math.round((pr-c.perPax)/pr*100):'?',n:c.matched,m:c.food})))+'</div>'+
+      '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm" data-wc>'+esc(t('mrCopyCust'))+'</button><button class="btn sm" data-wb>'+esc(t('mrCopyBoss'))+'</button><button class="btn pri sm" data-mk>'+esc(t('mrMake'))+'</button></div></div>'}).join('')+'</div>'+
+    '<div class="row" style="margin-top:10px"><button class="btn" id="mrCopy">'+esc(t('mrCopyAll'))+'</button><span class="mute" style="font-size:13px">'+esc(t('mrCopyHint',{x:num(set().printLang)===2?'Bahasa Melayu':'English'}))+'</span></div><textarea id="mrTxt" hidden rows="10" style="width:100%;margin-top:8px"></textarea>'}
   /* menu library */
   h+='<div class="row" style="margin-top:26px"><h2>'+esc(t('ml_title'))+'</h2><span class="sp"></span><button class="btn" id="mlImp">'+esc(t('mlImport'))+'</button><button class="btn pri" id="mlAdd">'+esc(t('mlAdd'))+'</button><input type="file" id="mlFile" accept="application/pdf,.pdf,image/*" multiple hidden></div><p class="mute" style="margin-top:-6px;font-size:14px">'+esc(t('mlHint'))+'</p><p class="mute" id="mlMsg" style="font-size:13px">'+esc(r.msg)+'</p>'+(()=>{const c={};lib.forEach(x=>{if(x.src&&x.src!=='me')c[x.src]=(c[x.src]||0)+1});const ks=Object.keys(c);return ks.length?'<div class="row" style="margin-bottom:8px;flex-wrap:wrap">'+ks.map(k=>'<button class="btn sm warn" data-delsrc="'+esc(k)+'">'+esc(t('mlDelSrc',{x:k,n:c[k]}))+'</button>').join('')+'</div>':''})()+
   (lib.length?lib.map(x=>{const n=mrLines(x.dishes).length;const per=x.per==='table'?'mlPerTable':x.per==='pack'?'mlPerPack':'mlPerPax';
@@ -1699,8 +1704,9 @@ function vMenu(m){const r=MREC,ppp=mrPPP(),lib=list('menus').sort((a,b)=>(num(a.
   m.querySelectorAll('.mrcard').forEach(c=>{const x=r.res.opts[+c.dataset.o];
     c.querySelector('[data-mp]').onchange=e=>{x.price=e.target.value.trim();render()};
     c.querySelector('[data-md]').onchange=e=>{x.dishes=e.target.value;x.calc='';render()};
+    c.querySelector('[data-wc]').onclick=()=>mrCopy(mrText(x));c.querySelector('[data-wb]').onclick=()=>mrCopy(mrBoss(x));
     c.querySelector('[data-mk]').onclick=()=>{x.price=c.querySelector('[data-mp]').value.trim();x.dishes=c.querySelector('[data-md]').value;mrMake(x)}});
-  if($('#mrCopy'))$('#mrCopy').onclick=async()=>{const txt=mrText();try{await navigator.clipboard.writeText(txt);toast(t('copied'))}catch(e){const a=$('#mrTxt');a.hidden=false;a.value=txt;a.select()}};
+  if($('#mrCopy'))$('#mrCopy').onclick=()=>mrCopy(mrText());
   m.querySelectorAll('.mlrow').forEach(d=>{const id=d.dataset.id;
     d.ontoggle=()=>{if(d.open)MLOPEN.add(id);else MLOPEN.delete(id)};
     d.querySelectorAll('[data-p]').forEach(el=>el.onchange=()=>{const y=clean(S.menus[id]);y[el.dataset.p]=el.value.trim();y.src=y.src||'me';MLOPEN.add(id);put('menus',y)});
