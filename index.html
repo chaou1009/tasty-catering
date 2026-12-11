@@ -1566,7 +1566,9 @@ const ingSearch=m=>norm(m.name)+' '+prodsOf(m).map(x=>norm(x.name)+' '+norm(x.su
 function ingHist(m){return list('purchases').filter(p=>norm(p.ing)===norm(m.name)).sort((a,b)=>(b.date||'').localeCompare(a.date||''))}
 /* "要补的资料": what is missing for costs, worked out from the data as it is now; each row asks for one number */
 const tokOf=n=>{n=String(n||'').toLowerCase().replace(/\((pkt|biji|ekor|pc|pcs|kg|g)\)/g,'');return{zh:new Set((n.match(/[一-鿿]/g)||[])),en:new Set((n.match(/[a-z]{3,}/g)||[]))}};
-function suggestIng(n){const a=tokOf(n);let best=null,bs=0;list('ingredients').forEach(m=>{const b=tokOf(m.name);let s=0;a.zh.forEach(c=>{if(b.zh.has(c))s+=1});a.en.forEach(w=>{if(b.en.has(w))s+=2});if(s>bs){bs=s;best=m}});return best}
+function suggestIng(n){const a=tokOf(n);let best=null,bs=0;list('ingredients').forEach(m=>{const b=tokOf(m.name);const zh=[...a.zh].filter(c=>b.zh.has(c)).length;const enA=[...a.en],enB=[...b.en];const enHit=enA.filter(w=>b.en.has(w)).length;
+    /* only confident matches: every English word of the recipe name found in the ingredient, or 2+ shared Chinese characters (one shared 菜/瓜/米 is not enough) */
+    const enOk=enHit&&enHit===enA.length;const s=(enOk?2*enHit:0)+(zh>=2?zh:0);if(s>bs){bs=s;best=m}});return best}
 function recUnitsOf(name){const u=new Set();list('recipes').forEach(r=>(r.lines||[]).forEach(l=>{if(!l.side&&norm(l.ing)===norm(name))u.add(l.unit==='cut'?'pc':(toBase(1,l.unit||'g')[1]))}));return u}
 function ingTodo(){const out=[];recMissing().forEach(n=>out.push({k:'map',n,sug:suggestIng(n)}));
   list('ingredients').sort((a,b)=>a.name.localeCompare(b.name)).forEach(m=>{const seen=new Set();
