@@ -47,9 +47,9 @@ nav.tabs button.on{background:var(--panel);border-left-color:var(--leaf)}
 .navtop .langsw button.on{background:var(--leaf);color:#fff}
 .scrim{display:none}
 .qhelp{display:inline-flex;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--mute);font:700 12px/1 Archivo,sans-serif;align-items:center;justify-content:center;margin:0 0 0 6px;cursor:pointer;vertical-align:middle;padding:0;flex:none}
-.term:not(.topen)>:not(.tsum){display:none}.term[data-tk]{padding:0!important}
+.term[data-tk]:not(.topen)>:not(.tsum){display:none}.term[data-tk]{padding:0!important}
 .tsum{all:unset;box-sizing:border-box;display:flex;gap:8px;align-items:center;width:100%;padding:9px 10px;cursor:pointer;border-radius:8px}.tsum:hover{background:var(--panel)}
-.tsum .tprev{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.term.topen{padding:0 0 10px!important}.term.topen>.row,.term.topen>textarea{margin-left:10px;margin-right:10px;width:calc(100% - 20px)}
+.tsum .tprev{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.term[data-tk].topen{padding:0 0 10px!important}.term[data-tk].topen>.row,.term[data-tk].topen>textarea{margin-left:10px;margin-right:10px;width:calc(100% - 20px)}
 details.tgrp{border-top:1px solid var(--line);padding:4px 0}details.tgrp>summary{cursor:pointer;font-weight:700;padding:10px 2px;font-size:16px}
 @media (max-width:600px){.tsum{flex-wrap:wrap}.tsum .tprev{flex-basis:100%;order:3}}
 .qhelp.on{background:var(--leaf);color:#fff;border-color:var(--leaf)}
