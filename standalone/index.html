@@ -702,8 +702,12 @@ const inWs=x=>(WS==='*'&&ADM())||(x.coId||'')===wsCur();
 const wsOrders=()=>list('orders').filter(o=>inWs(o)&&(ADM()||!isQ(o)));
 const realOrders=()=>wsOrders().filter(o=>!isQ(o));
 function coCode(co){const c=co&&(set().companies||[]).find(x=>x.id===co);return c?String(c.code||'').toUpperCase().replace(/[^A-Z0-9]/g,''):''}
-function nextNo(co){const y=new Date().getFullYear(),cd=coCode(co),pre='ORD-'+(cd?cd+'-':'')+y+'-';let mx=0;list('orders').forEach(o=>{const n=o.no||'';if(n.startsWith(pre)&&/^\d+$/.test(n.slice(pre.length)))mx=Math.max(mx,+n.slice(pre.length))});return pre+String(mx+1).padStart(3,'0')}
-const docNo=(o,p)=>(o.docNos&&String(o.docNos[p]||'').trim())||(o.no||'ORD-DRAFT').replace(/^ORD/,p);
+function nextNo(co,q){const y=new Date().getFullYear(),cd=coCode(co),pre=(q?'EQ-':'ORD-')+(cd?cd+'-':'')+y+'-';let mx=0;list('orders').forEach(o=>{const n=o.no||'';if(n.startsWith(pre)&&/^\d+$/.test(n.slice(pre.length)))mx=Math.max(mx,+n.slice(pre.length))});return pre+String(mx+1).padStart(3,'0')}
+/* enquiries (询价中) are numbered EQ-…; their quotation is QT-…-E001. Confirming gives the next ORD number and keeps the quotation number the customer already has,
+   so order and invoice numbers only count real orders (Caden 2026-12-15) */
+const defNo=(o,p)=>{const n=o.no||'ORD-DRAFT';return /^EQ-/.test(n)?p+'-'+n.slice(3).replace(/(\d+)$/,'E$1'):n.replace(/^ORD/,p)};
+const docNo=(o,p)=>(o.docNos&&String(o.docNos[p]||'').trim())||defNo(o,p);
+function eqConfirm(o){if(!/^EQ-/.test(o.no||'')||isQ(o))return false;o.docNos=o.docNos||{};if(!o.docNos.QT)o.docNos.QT=defNo(o,'QT');o.eqNo=o.no;o.no=nextNo(o.coId);return true}
 function blankOrder(){return{id:uid(),no:'',status:'Pending',customer:'',contact:'',event:'',venue:'',date:'',time:'',service:'',pax:'',tables:'',paxPerTable:'',pricePerPax:'',pricePerTable:'',priceMode:'',total:'',deposit:'',depositPaid:false,discount:'',discountType:'pct',deliveryFee:'',items:[],packaging:'',cutlery:[],cutleryGeneral:false,cutleryType:'',tableCloth:false,childPortion:false,invoiceNotes:'',notes:'',rawText:'',flags:[],check:{rows:{},extra:[]},actual:{},expenses:[]}}
 
 /* checklist derivation: name is {k:key} (translated) or {x:text} (as typed) */
@@ -1226,7 +1230,7 @@ async function polish(o,msg){const sample=await (window.claude?.use?.('sample')?
     (Array.isArray(r.extras)?r.extras:[]).forEach(v=>{v=String(v||'').trim();if(!v)return;const row=set().extrasRows.find(x=>x.name&&norm(x.name)===norm(v));if(row){o.extras=o.extras||{};o.extras[row.name]=true}else{o.extraCustom=o.extraCustom||[];if(!o.extraCustom.some(x=>norm(x.name)===norm(v)))o.extraCustom.push({name:v,qty:'1'})}});
     if(msg)msg.textContent='';return true}
   catch(e){if(msg)msg.textContent=t('aiFail')+(e.message||e.code);return false}}
-function saveOrder(o){o.no=String(o.no||'').trim();if(o.no&&list('orders').some(x=>x.id!==o.id&&x.no===o.no)){toast(t('noDup',{x:o.no}));o.no=(S.orders[o.id]||{}).no||''}if(!o.no){if(o.coId==null)o.coId=wsCur();o.no=nextNo(o.coId)}if(!o.createdAt)o.createdAt=Date.now();if(o.statusAuto!==false&&o.status!=='Cancelled')o.status=autoStatus(o);put('orders',o,true);toast(t('saved')+' '+o.no)}
+function saveOrder(o){o.no=String(o.no||'').trim();if(o.no&&list('orders').some(x=>x.id!==o.id&&x.no===o.no)){toast(t('noDup',{x:o.no}));o.no=(S.orders[o.id]||{}).no||''}if(!o.no){if(o.coId==null)o.coId=wsCur();o.no=nextNo(o.coId,isQ(o))}if(!o.createdAt)o.createdAt=Date.now();if(o.statusAuto!==false&&o.status!=='Cancelled'&&!isQ(o))o.status=autoStatus(o);eqConfirm(o);put('orders',o,true);toast(t('saved')+' '+o.no)}
 
 function vOrderEdit(m){const o=V.draft;
   m.innerHTML='<div class="row"><h2>'+esc(V.isNew?t('newOrder'):t('editOrder')+' '+o.no)+'</h2><span class="sp"></span><button class="btn" id="bCancel">'+esc(t('cancel'))+'</button><button class="btn pri" id="bSave">'+esc(t('save'))+'</button></div><div class="'+(missing(o).length?'pendbox':'okbox')+' missline" style="margin-bottom:12px">'+missText(o)+'</div><div id="form" data-keep>'+orderForm(o)+'</div><div class="row" style="margin-top:14px"><span class="sp"></span>'+(V.isNew?'<button class="btn" id="bSaveQ">'+esc(t('qSave'))+'</button>':'')+'<button class="btn pri" id="bSave2">'+esc(t('save'))+'</button></div>';
@@ -1242,8 +1246,8 @@ function vOrder(m){const o=S.orders[V.id];if(!o){m.innerHTML='<p>'+esc(t('notFou
   '<div class="ohead" style="margin-top:12px">'+dateBlock(o.date)+'<div><h2 style="margin:0">'+esc(o.customer||t('tbc'))+'</h2><div class="mute"><span class="num">'+esc(o.no)+'</span> · '+esc(fmtT(o.time)||'?')+' · '+esc(qtyText(o))+(mi.length?' · <span class="chip pend">'+mi.length+' '+esc(t('pendingN'))+'</span>':'')+'</div><div class="row" style="gap:6px;margin-top:6px">'+tagChips(o)+(ADM()?'<span class="chip '+(payState(o)==='paid'?'ok':'pend')+'">'+esc(t('ps_'+payState(o)))+'</span>':'')+'</div></div></div>'+
   (isQ(o)&&ADM()?'<div class="pendbox qbox" style="margin-top:12px"><span>'+esc(t('qBanner'))+'</span><div class="row" style="margin-top:8px"><button class="btn pri sm" id="qOk">'+esc(t('qConfirm'))+'</button><button class="btn sm" id="qNo">'+esc(t('qDecline'))+'</button></div></div>':'')+
   '<div class="subtabs">'+subs.map(k=>'<button data-s="'+k+'" class="'+(sub===k?'on':'')+'">'+esc(t('sub_'+k))+'</button>').join('')+'</div><div id="sub"></div>';
-  $('#bBack').onclick=()=>go({v:'home'});if($('#stSel'))$('#stSel').onchange=e=>{const was=o.status;o.status=e.target.value;o.statusAuto=false;if(o.calAt&&(o.status==='Cancelled')!==(was==='Cancelled'))o.chg={at:Date.now(),resched:false,cancel:o.status==='Cancelled',what:[t('status')]};put('orders',o)};
-  if($('#qOk'))$('#qOk').onclick=()=>{const c=clean(o);c.status='Pending';c.statusAuto=true;c.status=autoStatus(c);put('orders',c);toast(t('qConfirmed'))};
+  $('#bBack').onclick=()=>go({v:'home'});if($('#stSel'))$('#stSel').onchange=e=>{const was=o.status;o.status=e.target.value;o.statusAuto=false;{const n0=o.no;if(eqConfirm(o))toast(n0+' → '+o.no)}if(o.calAt&&(o.status==='Cancelled')!==(was==='Cancelled'))o.chg={at:Date.now(),resched:false,cancel:o.status==='Cancelled',what:[t('status')]};put('orders',o)};
+  if($('#qOk'))$('#qOk').onclick=()=>{const c=clean(o);c.status='Pending';c.statusAuto=true;c.status=autoStatus(c);const was=c.no;eqConfirm(c);put('orders',c);toast(t('qConfirmed')+(c.no!==was?' · '+was+' → '+c.no:''))};
   if($('#qNo'))$('#qNo').onclick=()=>{const c=clean(o);c.status='Cancelled';c.statusAuto=false;put('orders',c)};
   if($('#stAuto'))$('#stAuto').onclick=()=>{o.statusAuto=true;o.status=autoStatus(o);put('orders',o)};
   if($('#bEdit'))$('#bEdit').onclick=()=>go({v:'orderedit',draft:clean(o)});if($('#bUpd'))$('#bUpd').onclick=()=>go({v:'orderupd',id:o.id});
@@ -1319,11 +1323,11 @@ function subDocs(s,o){const st=set();V.pl=V.pl||(num(st.printLang)===2?2:1);PL=V
   s.querySelectorAll('[data-tc]').forEach(c=>c.onchange=()=>{o.tcSel=[...s.querySelectorAll('[data-tc]')].filter(x=>x.checked).map(x=>x.dataset.tc);put('orders',o)});
   const setMap=(k,v)=>{o[k]=o[k]||{};o[k][kind]=v;put('orders',o)};
   $('#shSig').onchange=e=>setMap('hideSig',!e.target.checked);$('#shFoot').onchange=e=>setMap('hideFoot',!e.target.checked);if($('#shAuth'))$('#shAuth').onchange=e=>setMap('hideAuth',!e.target.checked);
-  if($('#dNo'))$('#dNo').onchange=e=>{const v=e.target.value.trim();o.docNos=o.docNos||{};if(v&&v!==(o.no||'ORD-DRAFT').replace(/^ORD/,kind))o.docNos[kind]=v;else delete o.docNos[kind];put('orders',o)};
+  if($('#dNo'))$('#dNo').onchange=e=>{const v=e.target.value.trim();o.docNos=o.docNos||{};if(v&&v!==defNo(o,kind))o.docNos[kind]=v;else delete o.docNos[kind];put('orders',o)};
   if($('#dNoR'))$('#dNoR').onclick=()=>{delete o.docNos[kind];put('orders',o)};
   if($('#tcNone'))$('#tcNone').onclick=()=>{V.tcOpen=true;o.tcSel=[];put('orders',o)};
   if($('#tcAll'))$('#tcAll').onclick=()=>{V.tcOpen=true;o.tcSel=st.terms.filter(x=>x.type==='tc').map(x=>x.id);put('orders',o)};
-  if($('#coSel'))$('#coSel').onchange=e=>{const old=o.coId||'';o.coId=e.target.value;if(coCode(old)!==coCode(o.coId)){const was=o.no;o.noBy=o.noBy||{};o.noBy[coCode(old)||'_']=was;const keep=o.noBy[coCode(o.coId)||'_'];o.no=keep&&!list('orders').some(x=>x.id!==o.id&&x.no===keep)?keep:nextNo(o.coId);toast(was+' → '+o.no)}put('orders',o)};
+  if($('#coSel'))$('#coSel').onchange=e=>{const old=o.coId||'';o.coId=e.target.value;if(coCode(old)!==coCode(o.coId)){const was=o.no;o.noBy=o.noBy||{};o.noBy[coCode(old)||'_']=was;const keep=o.noBy[coCode(o.coId)||'_'];o.no=keep&&!list('orders').some(x=>x.id!==o.id&&x.no===keep)?keep:nextNo(o.coId,isQ(o));toast(was+' → '+o.no)}put('orders',o)};
   if($('#tcBox'))$('#tcBox').ontoggle=e=>{V.tcOpen=e.target.open};
   if($('#doEq'))$('#doEq').onchange=e=>{o.doEquip=e.target.checked;put('orders',o)};
   const printed=()=>{if(cur==='kitchen'&&ADM()){o.buyAt=Date.now();put('orders',o,true)}};
