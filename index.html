@@ -784,7 +784,7 @@ function recFor(o,i){const out=[];recSlots(o,i).forEach((id,j)=>{const rs=id==='
 /* recipes are per person. Use the item qty only when it counts people/packs or pieces; "2 jenis", "2 balang", "3 tray" count kinds or containers, so use the headcount */
 const PC_U=/^(pc|pcs|piece|pieces|biji|cucuk|stick|sticks|keping|ekor|粒|个|只|串|块)$/i,PAX_U=/^(pax|pek|peket|pack|packs|packet|packets|set|sets|orang|person|persons|people|portion|portions|box|boxes|kotak|bungkus|份|人|位|盒|包)?$/i;
 function portionsOf(o,i){const hc=headcount(o),q=num(i.qty),u=String(i.unit||'').trim();
-  if(PC_U.test(u))return q||hc||0;if(o.service==='round_table'&&hc)return hc;if(PAX_U.test(u))return q||hc||0;return hc||q||0}
+  if(PC_U.test(u))return q||hc||0;/* round table: a dish quantity usually counts plates, except when given in pax (per-dish portions, e.g. 4 pax / 6 pax) */if(o.service==='round_table'&&hc&&!(u&&PAX_U.test(u)&&q))return hc;if(PAX_U.test(u))return q||hc||0;return hc||q||0}
 function calc(o){const st=set(),lines={},unmatched=[],outs=[];
   (o.items||[]).forEach(i=>{if(!isFood(i))return;
     if(i.kind==='out'){const q=num(i.qty)||headcount(o)||0,uc=num(i.outCost);outs.push({name:i.name,q,unit:i.unit||'pax',cost:uc!=null?uc*q:null});return}
