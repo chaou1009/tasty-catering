@@ -12,7 +12,7 @@ create table if not exists public.docs (
 -- Who is an admin. Anyone who can sign in but is not listed here as admin is ordinary staff.
 create table if not exists public.staff_roles (
   email text primary key,
-  role  text not null check (role in ('admin','staff'))
+  role  text not null check (role in ('admin','staff','chef'))
 );
 alter table public.staff_roles enable row level security;
 drop policy if exists "read own role" on public.staff_roles;

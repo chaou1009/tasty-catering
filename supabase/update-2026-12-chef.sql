@@ -4,6 +4,10 @@
 -- requests (collection "recreq"); an admin approves or rejects them in the app.
 -- Chefs may write only their own requests that are still waiting for review.
 
+-- allow the role "chef" (the first setup only allowed admin / staff)
+alter table public.staff_roles drop constraint if exists staff_roles_role_check;
+alter table public.staff_roles add constraint staff_roles_role_check check (role in ('admin','staff','chef'));
+
 create or replace function public.is_chef() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.staff_roles
