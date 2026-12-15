@@ -131,6 +131,8 @@ async function authAdmin(path: string, init: RequestInit = {}) {
   if (!r.ok) throw new Fail(j.msg || j.message || j.error_description || j.error || String(r.status), r.status === 422 ? 400 : 502);
   return j;
 }
+// roles: admin = everything, chef = staff + recipe change requests, staff = orders/purchases
+const normRole = (r: unknown) => (r === "admin" || r === "chef" ? r : "staff");
 const setRole = (email: string, role: string) =>
   rest("staff_roles", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ email: email.toLowerCase(), role }) });
 /* main account (owner): other admins cannot demote, deactivate, delete or reset it
@@ -239,7 +241,7 @@ Deno.serve(async (req) => {
         const rm = new Map(roles.map((r) => [r.email.toLowerCase(), r.role]));
         const users = (j.users || []).map((u: any) => ({
           id: u.id, email: u.email, name: u.user_metadata?.name || "",
-          role: rm.get(String(u.email || "").toLowerCase()) === "admin" ? "admin" : "staff",
+          role: normRole(rm.get(String(u.email || "").toLowerCase())),
           banned: !!(u.banned_until && new Date(u.banned_until).getTime() > Date.now()),
           lastIn: u.last_sign_in_at || null, created: u.created_at, me: u.id === me.id,
           owner: !!own && String(u.email || "").toLowerCase() === own.email,
@@ -254,7 +256,7 @@ Deno.serve(async (req) => {
           method: "POST",
           body: JSON.stringify({ email, password: okPw(b.password), email_confirm: true, user_metadata: { name: String(b.name || "").slice(0, 80) } }),
         });
-        await setRole(email, b.role === "admin" ? "admin" : "staff");
+        await setRole(email, normRole(b.role));
         return reply({ ok: true, id: u.id });
       }
       case "staff_update": {
@@ -274,7 +276,7 @@ Deno.serve(async (req) => {
         if (Object.keys(patch).length) await authAdmin(`users/${id}`, { method: "PUT", body: JSON.stringify(patch) });
         if (b.role != null) {
           if (self && b.role !== "admin") throw new Fail("you cannot remove your own admin role");
-          await setRole(u.email, b.role === "admin" ? "admin" : "staff");
+          await setRole(u.email, normRole(b.role));
         }
         return reply({ ok: true });
       }
