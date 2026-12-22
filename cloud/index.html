@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script>window.TASTY_BUILD="9057befe445a"</script>
 <script>
 /* Cloud runtime for Tasty Catering (Cloudflare Pages + Supabase).
    Replaces the Claude artifact runtime (window.claude):
@@ -49,6 +50,8 @@
   function touch(){if(!user||kicking||document.visibilityState!=='visible'||Date.now()-touched<115e3)return;touched=Date.now();sb.rpc('seen_touch').then(()=>{},()=>{})}
   ready.then(()=>{touch();setInterval(touch,30000)});
   sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_OUT'){try{localStorage.removeItem('tasty-catering-v1')}catch(e){}location.reload()}});
+  /* requests still running, and AI answers received: the page does not update itself over them */
+  let running=0,aiDone=0;const track=async p=>{running++;try{return await p}finally{running--}};
   /* ---- db adapter (same surface the app uses from the Claude runtime) ---- */
   const snaps={};// col -> {map, subs:[{cb,err}]}
   const emit=c=>{const s=snaps[c];if(!s)return;const docs=Object.entries(s.map).map(([id,d])=>({id,data:()=>d}));s.subs.forEach(x=>{try{x.cb({docs})}catch(e){console.error(e)}})};
@@ -63,8 +66,8 @@
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Object.keys(snaps).forEach(c=>load(c).catch(()=>{}))});
   const db={collection:c=>({
     doc:id=>({
-      set:async data=>{const {error}=await sb.from('docs').upsert({col:c,id,data,updated_at:new Date().toISOString(),updated_by:user&&user.email});if(error)throw error},
-      delete:async()=>{const {error}=await sb.from('docs').delete().eq('col',c).eq('id',id);if(error)throw error},
+      set:async data=>{const {error}=await track(sb.from('docs').upsert({col:c,id,data,updated_at:new Date().toISOString(),updated_by:user&&user.email}));if(error)throw error},
+      delete:async()=>{const {error}=await track(sb.from('docs').delete().eq('col',c).eq('id',id));if(error)throw error},
       get:async()=>{const {data,error}=await sb.from('docs').select('id,data').eq('col',c).eq('id',id).range(0,0);if(error)throw error;const d=data&&data[0]&&data[0].data;return {exists:!!d,data:()=>d}}}),
     onSnapshot:(cb,err)=>{const s=snaps[c]=snaps[c]||{map:{},subs:[]};s.subs.push({cb,err});load(c).catch(e=>err&&err(e));listen();return()=>{s.subs=s.subs.filter(x=>x.cb!==cb)}}})};
   /* ---- AI via edge function ---- */
@@ -78,13 +81,13 @@
   /* out of credit (or over the monthly limit): say so in plain words */
   const aiMsg=m=>/exceeded your current quota|insufficient_quota|credit balance is too low|billing/i.test(m)?T('AI 余额已用完，或达到用量上限，请管理员到 OpenAI 充值或检查上限。','The AI credit is used up or its usage limit is reached. Ask the admin to top up or check the limit at OpenAI.')+' ('+m+')':m;
   const sample={limits:async()=>({images:true}),json:async(prompt,opt)=>{const images=await Promise.all(((opt&&opt.images)||[]).map(async b=>toB64(await shrink(b))));
-    const {data,error}=await sb.functions.invoke('ai',{body:{prompt,images}});
+    const {data,error}=await track(sb.functions.invoke('ai',{body:{prompt,images}}));aiDone++;
     if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(aiMsg(m))}
     if(data&&data.error)throw new Error(aiMsg(data.error));return parse(data&&data.text)}};
   const downloads={save:async({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const el=document.createElement('a');el.href=u;el.download=filename;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
   window.TASTY_CLOUD_MODE=true;
   /* admin tools (Edge Function "admin"): Google Calendar sync and staff accounts */
-  const callFn=fn=>async(action,body)=>{await ready;const {data,error}=await sb.functions.invoke(fn,{body:{...(body||{}),action}});
+  const callFn=fn=>async(action,body)=>{await ready;const {data,error}=await track(sb.functions.invoke(fn,{body:{...(body||{}),action}}));
     if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}const er=new Error(m);er.status=error.context&&error.context.status;throw er}
     if(data&&data.error)throw new Error(data.error);return data};
   const admin=callFn('admin');
@@ -98,7 +101,7 @@
   const archive={index:()=>arc('index'),get:refs=>arc('get',{refs}),clear:items=>arc('clear',{items}),tidy:()=>arc('tidy')};
   /* {user id: time of last use}, main account only */
   const seen=async()=>{const {data,error}=await sb.rpc('seen_list');if(error)throw new Error(error.message||'error');return data||{}};
-  window.tastyCloud={admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  window.tastyCloud={pending:()=>running>0,aiCount:()=>aiDone,admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();
 
@@ -284,6 +287,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .ingrow{border:1px solid var(--line);border-radius:10px;margin:6px 0;padding:0 12px}.ingrow>summary{cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 0}.ingrow[open]>summary{border-bottom:1px solid var(--line)}.ingbody{padding:10px 0 12px}.mlrow textarea{width:100%;font:inherit}
 .pbrow{display:grid;grid-template-columns:minmax(0,1.3fr) 90px 90px minmax(0,1.6fr) auto 40px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.pbrow.ih{font-size:12px;color:var(--mute)}
 @media(max-width:700px){.pbrow{grid-template-columns:1fr 62px 62px 36px;gap:6px}.pbrow.ih{display:none}.pbrow>[data-p=name]{grid-column:1;grid-row:1}.pbrow>[data-p=price]{grid-column:2;grid-row:1}.pbrow>[data-p=hi]{grid-column:3;grid-row:1}.pbrow>[data-del]{grid-column:4;grid-row:1}.pbrow>[data-p=note]{grid-column:1/3;grid-row:2}.pbrow>.chip{grid-column:3/5;grid-row:2;justify-self:center}}
+#verBar{position:fixed;left:50%;top:calc(56px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:8px;z-index:34;font-size:14px}#verBar .btn{flex:none}
+@media print{#verBar{display:none}}
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:50;max-width:90vw}
 .ov{position:fixed;inset:0;background:rgb(0 0 0/.45);z-index:40;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 12px}
 .pmbox{margin-bottom:12px}.pmrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-top:1px solid var(--line);padding:10px 2px;cursor:pointer}.pmbox>.row+.pmrow,.pmbox>b+.pmrow{margin-top:8px}.pmmain,.pmside{display:flex;flex-direction:column;min-width:0}.pmside{align-items:flex-end}.pmmain>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pmtags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}.pmtags .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis}.pmrow[hidden]{display:none}.pmtags .chip:not([class*=" "]){background:var(--bg)}.pmact{gap:8px;padding:0 2px 12px}
@@ -368,6 +373,10 @@ tr.sessr td{background:rgba(127,127,127,.13);font-size:13px;letter-spacing:.04em
 {
 /* ---------- i18n: [中文, English, Bahasa Melayu] ---------- */
 const L={
+verNew:['系统有新版本，做完手上的事请更新。','A new version is ready. Please update when you finish what you are doing.','Versi baharu sudah sedia. Sila kemas kini selepas selesai kerja anda.'],
+verNow:['现在更新','Update now','Kemas kini'],
+verQ:['现在更新，这个页面还没保存的内容会丢失。确定吗？','Updating now loses anything not saved on this page. Continue?','Jika dikemas kini sekarang, apa yang belum disimpan di halaman ini akan hilang. Teruskan?'],
+verDone:['已更新到最新版本','Updated to the latest version','Sudah dikemas kini ke versi terkini'],
 appTitle:['订单系统','Order System','Sistem Pesanan'],
 tab_home:['订单','Orders','Pesanan'],tab_mails:['付款来信','Payment e-mails','E-mel bayaran'],tab_import:['新订单','New order','Pesanan baru'],tab_recipes:['配方','Recipes','Resipi'],tab_buy:['采购','Purchases','Pembelian'],mySig:['我的签名','My signature','Tandatangan saya'],mySigHint:['你用自己账号登入时，单据才签你的名。每位管理员各自设。','Your signature is used only when you are signed in. Each admin sets up their own.','Tandatangan anda hanya digunakan apabila anda log masuk. Setiap pentadbir menetapkan sendiri.'],tab_acct:['账号','Account','Akaun'],tab_report:['报表','Reports','Laporan'],repTitle:['每月总结','Monthly summary','Ringkasan bulanan'],repMonth:['月份','Month','Bulan'],repHint:['订单成本 = 食材 + 包装 + 其他开销。下面另外列出本月实际采购花了多少。','Order cost = food (actual linked purchases, otherwise recipe estimate) + packaging + other expenses. Actual purchase spending for the month is listed separately.','Kos pesanan = makanan (pembelian dipaut, jika tiada anggaran resipi) + pembungkusan + perbelanjaan lain. Perbelanjaan pembelian sebenar bulan ini disenaraikan berasingan.'],repNone:['这个月没有订单','No orders this month','Tiada pesanan bulan ini'],printCost:['下载成本总结 (A4)','Download cost summary (A4)','Muat turun ringkasan kos (A4)'],staffRole:['员工','Staff','Staf'],roleChef:['厨师','Chef','Chef'],rqPendH:['厨师提交的修改（配方 / 用量）· 待审核','Chef changes (recipes / amounts) waiting for review','Perubahan chef (resipi / kuantiti) menunggu semakan'],rqHome:['{n} 个厨师提交的修改（配方 / 用量）等你审核','{n} chef change(s) (recipes / amounts) waiting for your review','{n} perubahan chef menunggu semakan'],rqMine:['我提交的修改','My submitted changes','Perubahan yang saya hantar'],rqDoneH:['已处理的提交','Reviewed requests','Permintaan disemak'],rqNew:['新配方','New recipe','Resipi baharu'],rqEdit:['修改','Change','Ubah'],rqBy:['提交人','By','Oleh'],rqNote:['修改说明（给管理员看）','Note for the admin','Nota untuk pentadbir'],rqSubmit:['提交修改请求','Submit change request','Hantar permintaan'],rqSent:['已提交，等管理员审核','Sent. Waiting for admin review.','Dihantar. Menunggu semakan.'],rqChefHint:['你改的配方会先交给管理员审核，采纳后才会生效。','Your changes go to the admin first and take effect once approved.','Perubahan anda disemak oleh pentadbir dahulu.'],rqPendMine:['你已有一个待审核的提交，这里显示的是你提交的版本，可以继续改再提交。','You already have a pending request; this shows your submitted version. You can edit and submit again.','Anda ada permintaan belum disemak; ini versi yang anda hantar.'],rqOk:['采纳','Approve','Terima'],rqOpen:['打开修改后采纳','Edit, then approve','Ubah, kemudian terima'],rqNo:['不采纳','Reject','Tolak'],rqNoWhy:['不采纳的原因（厨师会看到，可空）','Reason (the chef sees it; optional)','Sebab (chef nampak; pilihan)'],rqSt_pending:['待审核','Pending','Menunggu'],rqSt_ok:['已采纳','Approved','Diterima'],rqSt_no:['不采纳','Rejected','Ditolak'],rqApplied:['已采纳，配方已更新','Approved. Recipe updated.','Diterima. Resipi dikemas kini.'],rqRejected:['已标记不采纳','Marked as rejected','Ditanda ditolak'],rqChanged:['⚠ 提交之后这个配方被改过，采纳会用厨师的版本覆盖。','⚠ The recipe changed after this was submitted; approving replaces it with the chef\'s version.','⚠ Resipi berubah selepas dihantar; menerima akan menggantikannya.'],rqReviewing:['正在审核 {x} 提交的修改，保存 = 采纳。','Reviewing the change from {x}. Saving approves it.','Menyemak perubahan daripada {x}. Simpan = terima.'],rqNoDiff:['没有改动','No changes','Tiada perubahan'],rqF_name:['名字','Name','Nama'],rqF_aliases:['别名','Aliases','Nama lain'],rqF_waste:['损耗 %','Waste %','Pembaziran %'],rqF_cat:['分类','Category','Kategori'],rqF_notes:['做法 / 备注','Method / notes','Cara / nota'],rqSide:['配料','seasoning','perencah'],rqRev:['审核','Reviewed','Disemak'],P_month:['','MONTHLY SUMMARY','RINGKASAN BULANAN'],P_costSum:['','COST & PROFIT SUMMARY','RINGKASAN KOS & UNTUNG'],P_period:['','Period','Tempoh'],P_printed:['','Printed','Dicetak'],P_orders:['','Orders','Pesanan'],P_rev:['','Revenue','Hasil'],P_cost:['','Cost','Kos'],P_profit:['','Profit','Untung'],P_margin:['','Margin','Margin'],P_foodAct:['','Food (actual purchases)','Makanan (pembelian sebenar)'],P_foodEst:['','Food (estimated from recipes)','Makanan (anggaran resipi)'],P_pkg:['','Packaging & disposables','Pembungkusan & pakai buang'],P_totCost:['','Total cost','Jumlah kos'],P_perPax:['','Cost per pax','Kos setiap orang'],P_purch:['','Purchases this month','Pembelian bulan ini'],P_stock:['','General stock','Stok am'],P_forOrd:['','For specific orders','Untuk pesanan tertentu'],P_bySup:['','By supplier','Mengikut pembekal'],P_noSup:['','(no supplier)','(tiada pembekal)'],P_sum:['','Total','Jumlah'],P_internal:['','Internal document. Not for customers.','Dokumen dalaman. Bukan untuk pelanggan.'],P_records:['','records','rekod'],tab_settings:['设置','Settings','Tetapan'],
 modeDb:['已同步保存','Saved & synced','Disimpan & disegerak'],modeLocal:['本机模式（只存这台设备）','Local mode (this device only)','Mod tempatan (peranti ini sahaja)'],
@@ -722,7 +731,7 @@ function hintify(root){(root||document).querySelectorAll('p[data-hint]:not(.hz)'
 new MutationObserver(()=>hintify($('#main'))).observe(document.getElementById('main'),{childList:true,subtree:true});
 const TABIC={home:'📋',mails:'📧',import:'➕',menu:'🍱',cust:'👥',recipes:'📖',price:'🏷️',buy:'🛒',report:'📊',settings:'⚙️'};
 var LASTO=null;try{LASTO=JSON.parse(sessionStorage.getItem('tasty-lasto')||'null')}catch(e){}
-const go0=v=>{V=v;held=false;RC=null;RCQ=[];RCDUP=[];DIRTY=false;render();scrollTo(0,0)};
+const go0=v=>{V=v;held=false;TYPED=false;AIN0=aiN();RC=null;RCQ=[];RCDUP=[];DIRTY=false;render();scrollTo(0,0)};
 const go=v=>{if(ARC&&(FORMVIEWS.includes(v.v)||v.v==='custedit')){toast(t('arcRO'));return}if(DIRTY&&['orderedit','settings','recipe','import'].includes(V.v))askLeave(()=>go0(v));else go0(v)};
 ['input','change'].forEach(ev=>document.addEventListener(ev,e=>{if(['orderedit','settings','recipe','import'].includes(V.v)&&$('#main').contains(e.target)&&!e.target.closest('#langsw,#arcBox,#hideBox'))DIRTY=true},true));
 window.addEventListener('beforeunload',e=>{if(DIRTY){e.preventDefault();e.returnValue=''}});
@@ -731,6 +740,30 @@ $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b){document.body.cl
 $('#wsSel').onchange=e=>{WS=e.target.value;try{localStorage.setItem('tasty-ws',WS)}catch(x){}render()};
 $('#langsw').onclick=e=>{const b=e.target.closest('button');if(!b)return;LANG=+b.dataset.l;try{localStorage.setItem('tasty-lang',LANG)}catch(x){}
   const r=$('#main').querySelector('[data-keep]');if(FORMVIEWS.includes(V.v)&&r&&V.v==='orderedit')readForm(r,V.draft);render()};
+/* ---- new version: every open page updates itself, but never while something unsaved is on it ---- */
+let TYPED=false,AIN0=0,NEWV='',ACTAT=Date.now();
+const aiN=()=>(window.tastyCloud&&window.tastyCloud.aiCount&&window.tastyCloud.aiCount())||0;
+['input','change','paste','drop'].forEach(ev=>document.addEventListener(ev,e=>{if($('#main').contains(e.target))TYPED=true},true));
+['pointerdown','keydown','wheel','touchmove'].forEach(ev=>document.addEventListener(ev,()=>{ACTAT=Date.now()},{capture:true,passive:true}));
+function verBusy(){const a=document.activeElement;
+  return !!(DIRTY||TYPED||ARC||aiN()!==AIN0||(window.tastyCloud&&window.tastyCloud.pending&&window.tastyCloud.pending())
+    ||(FORMVIEWS.includes(V.v)&&V.v!=='settings')||V.v==='custedit'||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))||document.querySelector('.ov,.tl-ov')
+    ||IMP.busy||IMP.imgs.length||IMP.results||Object.values(UPD).some(u=>u&&(u.busy||u.text||u.rows||(u.imgs||[]).length))
+    ||RC||RCQ.length||SHOTS.length||RCBUSY||MREC.busy||MREC.res||GCBUSY||BUYED)}
+function verGo(){DIRTY=false;const k={};Object.entries(V).forEach(([a,b])=>{if(b===null||typeof b!=='object')k[a]=b});
+  try{sessionStorage.setItem('tasty-ver',JSON.stringify({v:NEWV,at:Date.now(),V:k,y:scrollY}))}catch(e){return verBar()}location.reload()}
+function verBar(){let d=$('#verBar');if(!d){d=document.createElement('div');d.id='verBar';d.setAttribute('role','status');document.body.append(d)}
+  if(d.dataset.l===String(LANG))return;d.dataset.l=LANG;d.innerHTML='<span>'+esc(t('verNew'))+'</span><button class="btn sm">'+esc(t('verNow'))+'</button>';
+  d.querySelector('button').onclick=()=>verBusy()?confirmBox(t('verQ'),verGo):verGo()}
+function verTick(){if(!NEWV)return;let last=null;try{last=JSON.parse(sessionStorage.getItem('tasty-ver')||'null')}catch(e){}
+  if(last&&last.v===NEWV&&Date.now()-last.at<5*60e3)return;/* just tried: the new files may not have arrived everywhere yet */
+  if(!verBusy()&&(document.visibilityState!=='visible'||Date.now()-ACTAT>20e3))return verGo();
+  verBar()}
+async function verCheck(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;NEWV=v&&v!==window.TASTY_BUILD?v:'';if(!NEWV&&$('#verBar'))$('#verBar').remove();verTick()}catch(e){}}
+if(window.TASTY_BUILD){
+  try{const b=JSON.parse(sessionStorage.getItem('tasty-ver')||'null');if(b&&b.v===window.TASTY_BUILD){sessionStorage.removeItem('tasty-ver');if(b.V&&Date.now()-b.at<60e3){if(b.V.v&&!(FORMVIEWS.includes(b.V.v)&&b.V.v!=='settings')&&b.V.v!=='custedit')V=b.V;setTimeout(()=>{scrollTo(0,b.y||0);toast(t('verDone'))},1500)}}}catch(e){}
+  setInterval(verCheck,60e3);setInterval(verTick,5e3);setTimeout(verCheck,5e3);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')verCheck();else verTick()})}
 const typing=()=>{const a=document.activeElement;return a&&$('#main').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)};
 function remoteRender(){if(FORMVIEWS.includes(V.v)||typing()){held=true;return}render()}
 document.addEventListener('focusout',()=>{if(held&&!FORMVIEWS.includes(V.v))setTimeout(()=>{if(!typing()){held=false;render()}},50)});
