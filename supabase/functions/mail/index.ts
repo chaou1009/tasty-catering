@@ -417,8 +417,10 @@ async function run() {
     }
     const seen = new Set<string>();
     for (let i = 0; i < ids.length; i += 100) {
-      const r = await rest(`mail_seen?select=id&id=in.(${ids.slice(i, i + 100).join(",")})`);
-      r.forEach((x: any) => seen.add(x.id));
+      const r = await rest(`mail_seen?select=id,result,at&id=in.(${ids.slice(i, i + 100).join(",")})`);
+      // the owner asked for a second look (g.again = when): messages the AI judged "no" before that are read again.
+      // Saved or deleted e-mails have another result, so they are never taken in twice and use no AI.
+      r.forEach((x: any) => { if (!(g.again && x.result === "no" && Date.parse(x.at) < g.again)) seen.add(x.id); });
     }
     let ctx: { orders: any[]; names: string[] } | null = null;
     const context = async () => {
@@ -440,7 +442,7 @@ async function run() {
     }
     if (!out.more) {
       const now = await kvGet("gmail"); // disconnected, reconnected or older e-mails requested meanwhile: keep that
-      if (now?.refresh_token === g.refresh_token && now.from === g.from) await kvSet("gmail", { ...now, from: Math.floor(t0 / 1000) });
+      if (now?.refresh_token === g.refresh_token && now.from === g.from && now.again === g.again) await kvSet("gmail", { ...now, from: Math.floor(t0 / 1000), again: undefined });
     }
     // ask the AI again about messages it could not read before (from our own copy)
     const again = await rest(`mail_seen?select=id,tries&ok=is.false&tries=lt.${MAX_TRIES}&at=lt.${encodeURIComponent(new Date(t0 - 600e3).toISOString())}&order=at&limit=10`);
@@ -485,8 +487,8 @@ Deno.serve(async (req) => {
         const g = await kvGet("gmail"), from = Date.parse(String(b.from) + "T00:00:00+08:00") / 1000;
         if (!g?.refresh_token) throw new Fail("not connected", 409);
         if (!(from > 0) || from * 1000 > Date.now()) throw new Fail("bad date");
-        await kvSet("gmail", { ...g, from: Math.min(g.from, from + OVERLAP) });
-        return reply(await run());
+        await kvSet("gmail", { ...g, from: Math.min(g.from, from + OVERLAP), ...(b.again ? { again: Date.now() } : {}) });
+        return reply({ ...(await run()), again: !!b.again });
       }
       case "auth_url": {
         if (!GID || !GSECRET) throw new Fail("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set on the server", 500);
