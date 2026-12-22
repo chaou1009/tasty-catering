@@ -81,6 +81,9 @@
   const mail=async id=>{await ready;const {data,error}=await sb.from('mail_store').select('data').eq('id',id).range(0,0);if(error)throw error;return data&&data[0]?data[0].data:null};
   /* database size in bytes, admins only (supabase/update-2026-12-db-usage.sql) */
   const usage=async()=>{const {data,error}=await sb.rpc('db_usage');if(error)throw new Error(error.code==='PGRST202'?'nosql':error.message||'error');return data};
-  window.tastyCloud={admin,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  /* old data files, main account only (supabase/update-2026-12-archive.sql) */
+  const arc=async(fn,args)=>{await ready;const {data,error}=await sb.rpc('archive_'+fn,args);if(error)throw new Error(error.code==='PGRST202'?'nosql':error.message||'error');return data};
+  const archive={index:()=>arc('index'),get:refs=>arc('get',{refs}),clear:items=>arc('clear',{items}),tidy:()=>arc('tidy')};
+  window.tastyCloud={admin,archive,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();
