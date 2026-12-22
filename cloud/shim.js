@@ -44,7 +44,9 @@
   let channel=null;
   function listen(){if(channel)return;channel=sb.channel('docs-all').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{
       const r=p.eventType==='DELETE'?p.old:p.new;const s=r&&snaps[r.col];if(!s)return;
-      if(p.eventType==='DELETE')delete s.map[r.id];else s.map[r.id]=r.data;emit(r.col)})
+      if(p.eventType==='DELETE')delete s.map[r.id];else s.map[r.id]=r.data;emit(r.col);
+      /* the main account changed who may see payment e-mails: ask the database again */
+      if(r.col==='settings'&&r.id==='pmshare'&&snaps.paymail)load('paymail').catch(()=>{})})
     .subscribe(st=>{if(st==='SUBSCRIBED')Object.keys(snaps).forEach(c=>load(c).catch(()=>{}))})}
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Object.keys(snaps).forEach(c=>load(c).catch(()=>{}))});
   const db={collection:c=>({
