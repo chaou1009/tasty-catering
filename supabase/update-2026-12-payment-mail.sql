@@ -27,7 +27,7 @@ create table if not exists public.mail_seen (
 alter table public.mail_seen enable row level security;
 
 -- 3. The list of payment e-mails (collection "paymail"): admins can read it, only the main account (owner) can
---    change it, and nobody can really delete a record: "delete" in the app only hides it and stays in the history.
+--    change it, and nobody can really delete a record: "delete" in the app only hides it. The server removes it 15 days later (6).
 --    The owner is the earliest admin account (same rule as Settings → Staff accounts).
 insert into public.private_kv (key, value)
   select 'owner', jsonb_build_object('email', lower(u.email), 'delegates', '[]'::jsonb)
@@ -68,8 +68,21 @@ select cron.schedule('tasty-mail', '*/2 * * * *', $job$
     body := '{"action":"run"}'::jsonb,
     timeout_milliseconds := 20000);
 $job$);
--- weekly clean-up of old log lines (the e-mail copies are never deleted)
+-- weekly clean-up of old log lines (does not touch the e-mail copies)
 select cron.schedule('tasty-mail-clean', '17 19 * * 0', $job$
   delete from cron.job_run_details where end_time < now() - interval '7 days';
   delete from public.mail_seen where ok and at < now() - interval '400 days';
 $job$);
+
+-- 6. E-mails in "Deleted" are removed for good after 15 days, with their attachments (checked every hour).
+create or replace function public.purge_deleted_mail() returns void
+language sql security definer set search_path = public as $$
+  with gone as (
+    delete from public.docs
+    where col = 'paymail' and jsonb_typeof(data -> 'del' -> 'at') = 'number'
+      and (data -> 'del' ->> 'at')::numeric < extract(epoch from now() - interval '15 days') * 1000
+    returning id)
+  delete from public.mail_store s using gone where s.id = gone.id;
+$$;
+revoke all on function public.purge_deleted_mail() from public, anon, authenticated;
+select cron.schedule('tasty-mail-purge', '23 * * * *', 'select public.purge_deleted_mail()');
