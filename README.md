@@ -15,3 +15,5 @@ One web app, three ways to run it:
 
 Setup guide for the shared cloud version (Chinese): [`cloud/README.md`](cloud/README.md).
 Database setup: [`supabase/setup.sql`](supabase/setup.sql). AI proxy: [`supabase/functions/ai/index.ts`](supabase/functions/ai/index.ts).
+
+Payment e-mails from Gmail (cloud version): Edge Function [`supabase/functions/mail/index.ts`](supabase/functions/mail/index.ts) + [`supabase/update-2026-12-payment-mail.sql`](supabase/update-2026-12-payment-mail.sql) (scheduler, tables). Guide (Chinese): [`cloud/付款邮件设置.md`](cloud/付款邮件设置.md).
