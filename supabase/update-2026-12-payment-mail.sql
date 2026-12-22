@@ -26,11 +26,33 @@ create table if not exists public.mail_seen (
 );
 alter table public.mail_seen enable row level security;
 
--- 3. The list of payment e-mails (collection "paymail") is for admins only.
+-- 3. The list of payment e-mails (collection "paymail"): admins can read it, only the main account (owner) can
+--    change it, and nobody can really delete a record: "delete" in the app only hides it and stays in the history.
+--    The owner is the earliest admin account (same rule as Settings → Staff accounts).
+insert into public.private_kv (key, value)
+  select 'owner', jsonb_build_object('email', lower(u.email), 'delegates', '[]'::jsonb)
+  from auth.users u join public.staff_roles r on lower(r.email) = lower(u.email) and r.role = 'admin'
+  where u.deleted_at is null order by u.created_at limit 1
+  on conflict (key) do nothing;
+create or replace function public.is_owner() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin() and exists (select 1 from public.private_kv
+    where key = 'owner' and lower(value ->> 'email') = lower(auth.jwt() ->> 'email'));
+$$;
+grant execute on function public.is_owner() to authenticated;
 drop policy if exists "payment mail admin only" on public.docs;
-create policy "payment mail admin only" on public.docs as restrictive for all to authenticated
-  using (col <> 'paymail' or public.is_admin())
-  with check (col <> 'paymail' or public.is_admin());
+drop policy if exists "payment mail read"   on public.docs;
+drop policy if exists "payment mail insert" on public.docs;
+drop policy if exists "payment mail update" on public.docs;
+drop policy if exists "payment mail delete" on public.docs;
+create policy "payment mail read" on public.docs as restrictive for select to authenticated
+  using (col <> 'paymail' or public.is_admin());
+create policy "payment mail insert" on public.docs as restrictive for insert to authenticated
+  with check (col <> 'paymail' or public.is_owner());
+create policy "payment mail update" on public.docs as restrictive for update to authenticated
+  using (col <> 'paymail' or public.is_owner()) with check (col <> 'paymail' or public.is_owner());
+create policy "payment mail delete" on public.docs as restrictive for delete to authenticated
+  using (col <> 'paymail');
 
 -- 4. Secret between the scheduler and the function (made here, never shown anywhere).
 insert into public.private_kv (key, value)
