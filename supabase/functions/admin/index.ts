@@ -188,11 +188,19 @@ const balView = (b: Bal | null, err = "") => ({
 });
 
 /* ---------- actions ---------- */
+// calendar connection, staff accounts and the typed-in balance: main account only.
+// gcal_sync stays open to every admin: their browsers send order changes to the calendar.
+const OWNER_ONLY = new Set(["gcal_status", "gcal_auth_url", "gcal_exchange", "gcal_calendars", "gcal_use", "gcal_disconnect",
+  "staff_list", "staff_add", "staff_update", "staff_delete", "staff_delegate", "ai_bal_set"]);
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const me = await caller(req);
     const b = await req.json().catch(() => ({}));
+    if (OWNER_ONLY.has(b.action)) {
+      const own = await ownerInfo();
+      if (!own || own.email !== me.email) throw new Fail("owner_only", 403);
+    }
     switch (b.action) {
       /* Google Calendar */
       case "gcal_status": {
