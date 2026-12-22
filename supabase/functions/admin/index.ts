@@ -1,10 +1,12 @@
 // Tasty Catering admin tools (Supabase Edge Function "admin").
 //  1. Google Calendar sync: orders are written to the shared Google Calendar automatically.
 //  2. Staff accounts: add, deactivate, reactivate, reset password, make admin — from inside the app.
+//  3. OpenAI balance: an estimate, so the app can warn before the AI credit runs out.
 // Only signed-in ADMINS can use it (checked below against public.staff_roles).
 // Secrets (Supabase → Edge Functions → Secrets):
 //   GOOGLE_CLIENT_ID      = OAuth client ID from Google Cloud (Web application)
 //   GOOGLE_CLIENT_SECRET  = its client secret
+//   OPENAI_ADMIN_KEY      = optional, for the balance: an OpenAI *Admin* key with "Read only" permission (sk-admin-…)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 // The Google login (refresh token) is kept in table public.private_kv, which no user can read.
 
@@ -156,6 +158,35 @@ const guardOwner = (o: Owner | null, targetEmail: string, me: { email: string })
 };
 const okPw = (p: unknown) => { if (typeof p !== "string" || p.length < 8) throw new Fail("password must be at least 8 characters"); return p; };
 
+/* ---------- OpenAI balance ----------
+   OpenAI has no API for the remaining credit, only for daily costs (whole organization, UTC days).
+   So an admin types in the balance shown on OpenAI's billing page once (and again after each top-up),
+   and what was spent since then is subtracted. Costs can arrive at OpenAI with some delay. */
+type Bal = { amount: number; low: number; at: number; day: number; spent0: number; by: string; spent?: number; checked?: number };
+const OKEY = Deno.env.get("OPENAI_ADMIN_KEY") || "";
+const BAL_CACHE_MS = 5 * 60_000;
+async function openaiSpent(day: number) {
+  let sum = 0, page = "";
+  do {
+    const q = new URLSearchParams({ start_time: String(day), bucket_width: "1d", limit: "180", ...(page ? { page } : {}) });
+    const r = await fetch("https://api.openai.com/v1/organization/costs?" + q, { headers: { Authorization: "Bearer " + OKEY }, signal: AbortSignal.timeout(20_000) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403) throw new Fail("openai_key", 502);
+    if (!r.ok) throw new Fail("OpenAI: " + (j.error?.message || r.status), 502);
+    for (const b of j.data || []) for (const x of b.results || []) {
+      const v = Number(x.amount?.value ?? 0);
+      if (!isFinite(v)) throw new Fail("OpenAI: unexpected cost data", 502);
+      sum += v;
+    }
+    page = j.has_more ? j.next_page || "" : "";
+  } while (page);
+  return sum;
+}
+const balView = (b: Bal | null, err = "") => ({
+  ready: !!OKEY, err,
+  ...(b ? { set: true, left: b.amount - Math.max(0, (b.spent ?? b.spent0) - b.spent0), amount: b.amount, low: b.low, at: b.at, checked: b.checked || b.at } : { set: false }),
+});
+
 /* ---------- actions ---------- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -231,6 +262,32 @@ Deno.serve(async (req) => {
         await kvDel("gcal");
         await setStatus({ on: false });
         return reply({ ok: true });
+      }
+
+      /* OpenAI balance */
+      case "ai_bal": {
+        const b0: Bal | null = await kvGet("ai_bal");
+        if (!OKEY || !b0) return reply(balView(b0));
+        if (!b.force && Date.now() - (b0.checked || 0) < BAL_CACHE_MS) return reply(balView(b0));
+        try {
+          const nb = { ...b0, spent: await openaiSpent(b0.day), checked: Date.now() };
+          // a new balance may have been typed in meanwhile: keep that one
+          const now: Bal | null = await kvGet("ai_bal");
+          if (now && now.at !== b0.at) return reply(balView(now));
+          await kvSet("ai_bal", nb);
+          return reply(balView(nb));
+        } catch (e) { return reply(balView(b0, String((e as Error)?.message || e))); } // last known number + the reason
+      }
+      case "ai_bal_set": {
+        if (!OKEY) throw new Fail("OPENAI_ADMIN_KEY is not set on the server", 500);
+        const amount = Number(b.amount), low = Number(b.low);
+        if (b.amount === "" || b.amount == null || !isFinite(amount) || amount < 0 || amount > 1e5) throw new Fail("invalid amount");
+        if (b.low === "" || b.low == null || !isFinite(low) || low < 0 || low > 1e5) throw new Fail("invalid amount");
+        const day = Math.floor(Date.now() / 864e5) * 86400;
+        const spent0 = await openaiSpent(day);
+        const nb: Bal = { amount, low, at: Date.now(), day, spent0, spent: spent0, checked: Date.now(), by: me.email };
+        await kvSet("ai_bal", nb);
+        return reply(balView(nb));
       }
 
       /* staff accounts */
