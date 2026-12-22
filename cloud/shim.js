@@ -64,9 +64,13 @@
   const downloads={save:async({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const el=document.createElement('a');el.href=u;el.download=filename;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
   window.TASTY_CLOUD_MODE=true;
   /* admin tools (Edge Function "admin"): Google Calendar sync and staff accounts */
-  const admin=async(action,body)=>{await ready;const {data,error}=await sb.functions.invoke('admin',{body:{...(body||{}),action}});
+  const callFn=fn=>async(action,body)=>{await ready;const {data,error}=await sb.functions.invoke(fn,{body:{...(body||{}),action}});
     if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}const er=new Error(m);er.status=error.context&&error.context.status;throw er}
     if(data&&data.error)throw new Error(data.error);return data};
-  window.tastyCloud={admin,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  const admin=callFn('admin');
+  /* payment e-mails (Edge Function "mail"): connect Gmail, check now; the full copy of one e-mail is loaded only when opened */
+  const gmail=callFn('mail');
+  const mail=async id=>{await ready;const {data,error}=await sb.from('mail_store').select('data').eq('id',id).range(0,0);if(error)throw error;return data&&data[0]?data[0].data:null};
+  window.tastyCloud={admin,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();
