@@ -188,19 +188,29 @@ const balView = (b: Bal | null, err = "") => ({
 });
 
 /* ---------- actions ---------- */
-// calendar connection, staff accounts and the typed-in balance: main account only.
+// calendar connection and staff accounts: the main account, and admins it allowed in the app
+// (docs settings/admhide, by[email].cal / .staff; only the main account can write that record).
 // gcal_sync stays open to every admin: their browsers send order changes to the calendar.
-const OWNER_ONLY = new Set(["gcal_status", "gcal_auth_url", "gcal_exchange", "gcal_calendars", "gcal_use", "gcal_disconnect",
-  "staff_list", "staff_add", "staff_update", "staff_delete", "staff_delegate", "ai_bal_set"]);
+const NEEDS: Record<string, "cal" | "staff" | "owner"> = {
+  gcal_status: "cal", gcal_auth_url: "cal", gcal_exchange: "cal", gcal_calendars: "cal", gcal_use: "cal", gcal_disconnect: "cal",
+  staff_list: "staff", staff_add: "staff", staff_update: "staff", staff_delete: "staff",
+  staff_delegate: "owner", ai_bal_set: "owner",
+};
+async function allowed(action: string, email: string) {
+  const need = NEEDS[action];
+  if (!need) return true;
+  const own = await ownerInfo();
+  if (own?.email === email) return true;
+  if (!own || need === "owner") return false;
+  const d = await rest("docs?col=eq.settings&id=eq.admhide&select=data");
+  return d?.[0]?.data?.by?.[email]?.[need] === true;
+}
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const me = await caller(req);
     const b = await req.json().catch(() => ({}));
-    if (OWNER_ONLY.has(b.action)) {
-      const own = await ownerInfo();
-      if (!own || own.email !== me.email) throw new Fail("owner_only", 403);
-    }
+    if (!(await allowed(String(b.action), me.email))) throw new Fail("owner_only", 403);
     switch (b.action) {
       /* Google Calendar */
       case "gcal_status": {
