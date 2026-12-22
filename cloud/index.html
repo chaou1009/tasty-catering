@@ -128,8 +128,11 @@ header.top{position:sticky;top:0;z-index:30}
 .backslot{display:flex;gap:4px;align-items:center}.backslot:empty{display:none}
 .backslot .btn{background:#fff;color:var(--leaf);border-color:#fff;max-width:min(46vw,420px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :root[data-theme=dark] .backslot .btn{background:#0f1712;border-color:#0f1712}
-nav.tabs{position:fixed;left:0;top:0;bottom:0;width:216px;z-index:40;border-bottom:0;border-right:1px solid var(--line);overflow-y:auto;background:var(--bg)}
-nav.tabs .wrap{display:flex;flex-direction:column;gap:2px;padding:14px 10px!important;max-width:none;overflow:visible;flex-wrap:nowrap}
+nav.tabs{position:fixed;left:0;top:0;bottom:0;width:216px;z-index:40;border-bottom:0;border-right:1px solid var(--line);overflow-y:auto;background:var(--bg);display:flex;flex-direction:column}
+/* OpenAI balance: always at the bottom of the menu, also when the menu scrolls */
+.navbal{position:sticky;bottom:0;margin-top:auto;background:var(--bg);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px))}
+nav.tabs .navbal button{width:100%;border:0;display:flex;flex-direction:column;align-items:flex-start;gap:0;padding:6px 12px;color:var(--ink);white-space:normal}.navbal b{font-size:18px}.navbal span{font-size:12px;color:var(--mute)}.navbal .low b,.navbal .low span{color:var(--chili)}
+nav.tabs .wrap{display:flex;flex-direction:column;gap:2px;padding:14px 10px!important;max-width:none;width:100%;margin:0;flex:none;overflow:visible;flex-wrap:nowrap}
 [hidden]{display:none!important}
 .ltR{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--line)}.ltR>span:first-child{flex:1 1 160px;min-width:0}.ltR>b{margin-left:auto;white-space:nowrap}.ltT{border-bottom:0;font-size:17px}
 .fgrid label.cb{white-space:normal}
@@ -142,7 +145,7 @@ th{white-space:nowrap}
 nav.tabs button{text-align:left;border-bottom:0;border-left:3px solid transparent;border-radius:8px;padding:10px 12px;font-size:15px;display:flex;gap:10px;align-items:center}
 nav.tabs button .ic{width:22px;text-align:center;font-size:17px}
 nav.tabs button.on{background:var(--panel);border-left-color:var(--leaf)}
-.navtop{display:flex;flex-direction:column;gap:8px;padding:6px 4px 12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.navtop{flex:none;display:flex;flex-direction:column;gap:8px;padding:6px 4px 12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
 .navtop .wssel{margin:0;max-width:none;width:100%;color:var(--ink);border-color:var(--line)}
 .navtop .langsw{margin:0;align-self:flex-start;border-color:var(--line);color:var(--ink)}
 .navtop .langsw button.on{background:var(--leaf);color:#fff}
@@ -338,7 +341,7 @@ tr.sessr td{background:rgba(127,127,127,.13);font-size:13px;letter-spacing:.04em
 </style>
 
 <header class="top"><div class="wrap"><button id="navBtn" aria-label="Menu">☰</button><h1 id="appT">Tasty Catering</h1><span class="backslot" id="backSlot"></span><span class="mode" id="mode"></span><select id="wsSel" class="wssel" hidden></select><div class="langsw" id="langsw"><button data-l="0">中</button><button data-l="1">EN</button><button data-l="2">BM</button></div></div></header>
-<div class="scrim" id="scrim"></div><nav class="tabs"><div class="navtop" id="navTop"></div><div class="wrap" id="tabs"><button data-v="home"></button><button data-v="import"></button><button data-v="menu"></button><button data-v="cust"></button><button data-v="recipes"></button><button data-v="price"></button><button data-v="buy"></button><button data-v="report"></button><button data-v="settings"></button></div></nav>
+<div class="scrim" id="scrim"></div><nav class="tabs"><div class="navtop" id="navTop"></div><div class="wrap" id="tabs"><button data-v="home"></button><button data-v="import"></button><button data-v="menu"></button><button data-v="cust"></button><button data-v="recipes"></button><button data-v="price"></button><button data-v="buy"></button><button data-v="report"></button><button data-v="settings"></button></div><div class="navbal" id="navBal" hidden></div></nav>
 <main class="wrap" id="main"><p>Loading…</p></main>
 <input type="file" id="fileImg" accept="image/*" multiple hidden>
 <input type="file" id="fileJson" accept=".json,application/json" hidden>
@@ -1243,16 +1246,18 @@ async function abLoad(force){if(!abOn()||AIBBUSY||(!force&&Date.now()-AIBT<10*60
   try{AIB=await window.tastyCloud.admin('ai_bal',{force:!!force})}catch(e){AIB={...(AIB||{}),err:e.message||String(e)}}
   AIBBUSY=false;abDraw();if(V.v==='home'&&JSON.stringify(AIB)!==was)remoteRender()}
 const abLow=()=>!!(AIB&&AIB.set&&AIB.left<AIB.low),abOut=()=>!!(AIB&&AIB.set&&AIB.left<=0);
-const abTile=()=>abOn()&&AIB&&AIB.set?'<button class="stat" data-abset style="text-align:left;cursor:pointer;font:inherit;color:inherit"><b class="num"'+(abLow()||abOut()?' style="color:var(--chili)"':'')+'>'+esc(usd(AIB.left))+'</b><span>'+esc(t('abTile'))+(AIB.err?' ⚠':'')+'</span></button>':'';
+function abNav(){const b=$('#navBal');if(!b)return;const on=abOn()&&AIB&&AIB.ready!==false&&(AIB.set||AIB.ready);b.hidden=!on;if(!on){b.innerHTML='';return}
+  const lo=abLow()||abOut();b.innerHTML='<button type="button"'+(lo?' class="low"':'')+'>'+(AIB.set?'<b class="num">'+(lo?'⚠ ':'')+esc(usd(AIB.left))+'</b><span>'+esc(t('abTile'))+(AIB.err?' ⚠':'')+'</span>':'<span>'+esc(t('abTitle'))+'</span><span>'+esc(t('abFirst'))+' ›</span>')+'</button>';
+  b.firstChild.onclick=()=>{document.body.classList.remove('navopen');SETSUB='more';go({v:'settings'})}}
 const abWarnBox=()=>abOn()&&(abLow()||abOut())?'<div class="pendbox" style="margin-bottom:10px">⚠ '+esc(abOut()?t('abOut'):t('abLow',{x:usd(AIB.left)}))+'<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btn sm" style="text-decoration:none" target="_blank" rel="noopener" href="'+AB_URL+'">'+esc(t('abTop'))+'</a><button class="btn sm" data-abupd>'+esc(t('abUpd'))+'</button></div></div>':'';
-function abWire(m){m.querySelectorAll('[data-abset]').forEach(b=>b.onclick=()=>{SETSUB='more';go({v:'settings'})});m.querySelectorAll('[data-abupd]').forEach(b=>b.onclick=abEdit)}
+function abWire(m){m.querySelectorAll('[data-abupd]').forEach(b=>b.onclick=abEdit)}
 function abEdit(){const d=document.createElement('div');d.className='ov';d.innerHTML='<div class="ovin"><b>'+esc(t('abTitle'))+'</b><p style="margin:8px 0"><a target="_blank" rel="noopener" href="'+AB_URL+'">'+esc(t('abSee'))+' ↗</a></p><label class="f">'+esc(t('abNow'))+'<input data-a type="number" inputmode="decimal" min="0" step="0.01"></label><label class="f" style="margin-top:10px">'+esc(t('abWarnAt'))+'<input data-l type="number" inputmode="decimal" min="0" step="0.5" value="'+esc(AIB&&AIB.set?AIB.low:2)+'"></label><p class="mute" data-m style="font-size:13px;min-height:18px;margin:8px 0"></p><div class="row"><span class="sp"></span><button class="btn" data-n>'+esc(t('cancel'))+'</button><button class="btn pri" data-y>'+esc(t('ok'))+'</button></div></div>';
   const q=s=>d.querySelector(s);q('[data-n]').onclick=()=>d.remove();
   q('[data-y]').onclick=async()=>{const a=q('[data-a]').value,l=q('[data-l]').value;if(a===''||l===''||!(+a>=0)||!(+l>=0)){q('[data-m]').textContent=t('abBad');return}
     q('[data-y]').disabled=true;q('[data-m]').textContent=t('gcBusy');
     try{AIB=await window.tastyCloud.admin('ai_bal_set',{amount:+a,low:+l});AIBT=Date.now();d.remove();toast(t('saved'));abDraw();if(V.v==='home')remoteRender()}catch(e){q('[data-y]').disabled=false;q('[data-m]').textContent=abErrT(e.message||String(e))}};
   document.body.append(d);q('[data-a]').focus()}
-function abDraw(){const b=$('#abBox');if(!b)return;const x=AIB||{},err=x.err?abErrT(x.err):AIB&&!x.ready?t('abNoKey'):'';
+function abDraw(){abNav();const b=$('#abBox');if(!b)return;const x=AIB||{},err=x.err?abErrT(x.err):AIB&&!x.ready?t('abNoKey'):'';
   b.innerHTML='<b>'+esc(t('abTitle'))+'</b><p class="mute hint" style="font-size:13px;margin:4px 0 8px" data-hint>'+esc(t('abHint'))+'</p>'+(!AIB?'<p class="mute">'+esc(t('gcBusy'))+'</p>':'')+
     (x.set?'<div class="num" style="font-size:26px;font-weight:800'+(abLow()||abOut()?';color:var(--chili)':'')+'">≈ '+esc(usd(x.left))+'</div><p class="mute" style="font-size:13px;margin:4px 0">'+esc(t('abInfo',{d:fmtDT(x.at),a:usd(x.amount),u:usd(x.amount-x.left),l:usd(x.low)}))+'<br>'+esc(t('abChecked',{d:fmtDT(x.checked)}))+'</p>':'')+
     (err?'<div class="pendbox" style="margin-top:8px">⚠ '+esc(err)+'</div>':'')+
@@ -1342,7 +1347,7 @@ function downloadDoc(name,html){const doc='<!doctype html><html><head><meta char
   saveFile(name+'.html',doc,'text/html')}
 
 /* ---------- views ---------- */
-function render(){PMC=null;document.documentElement.lang=['zh','en','ms'][LANG];
+function render(){PMC=null;abNav();abLoad();document.documentElement.lang=['zh','en','ms'][LANG];
   $('#appT').textContent=(set().business||'Tasty Catering')+' · '+t('appTitle');document.title=$('#appT').textContent;
   {const ws=$('#wsSel'),st=set(),cs=st.companies||[];ws.hidden=!cs.length||!ADM();if(cs.length){const cur=WS==='*'?'*':wsCur();ws.innerHTML=[['',coMainName(st)],...cs.map(c=>[c.id,c.label||c.business||'?']),['*',t('wsAll')]].map(([v,n])=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(n)+'</option>').join('')}}
   document.querySelectorAll('#langsw button').forEach(b=>b.classList.toggle('on',+b.dataset.l===LANG));
@@ -1365,7 +1370,7 @@ function vHome(m){const os=realOrders().filter(o=>o.status!=='Cancelled');const 
   const grp=o=>!o.date?t('noDate'):o.date===td?t('today'):o.date===tmr?t('tomorrow'):o.date<=wk?t('thisWeek'):t('later');let last='';
   const past=os.filter(o=>!up.includes(o)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   m.innerHTML='<div class="row"><h2>'+esc(t('upcoming'))+'</h2><span class="sp"></span>'+(ADM()?'<button class="btn pri" id="bImp">'+esc(t('fromShot'))+'</button><button class="btn" id="bNew">'+esc(t('manual'))+'</button>':'')+'</div>'+
-  '<div class="stats"><div class="stat"><b class="num">'+up.length+'</b><span>'+esc(t('openOrders'))+'</span></div><div class="stat"><b class="num">'+up.filter(o=>missing(o).length).length+'</b><span>'+esc(t('hasPending'))+'</span></div>'+(ADM()?'<div class="stat"><b class="num">'+rm(rev)+'</b><span>'+esc(t('monthRev'))+'</span></div><div class="stat"><b class="num">'+rm(rev-cost)+'</b><span>'+esc(t('monthProfit'))+'</span></div><button class="stat" id="stOwed" style="text-align:left;cursor:pointer;font:inherit;color:inherit"><b class="num">'+rm(os.reduce((a,o)=>a+owed(o),0))+'</b><span>'+esc(t('monthOwed'))+' · '+os.filter(o=>owed(o)>0).length+'</span></button>'+abTile():'')+'</div>'+
+  '<div class="stats"><div class="stat"><b class="num">'+up.length+'</b><span>'+esc(t('openOrders'))+'</span></div><div class="stat"><b class="num">'+up.filter(o=>missing(o).length).length+'</b><span>'+esc(t('hasPending'))+'</span></div>'+(ADM()?'<div class="stat"><b class="num">'+rm(rev)+'</b><span>'+esc(t('monthRev'))+'</span></div><div class="stat"><b class="num">'+rm(rev-cost)+'</b><span>'+esc(t('monthProfit'))+'</span></div><button class="stat" id="stOwed" style="text-align:left;cursor:pointer;font:inherit;color:inherit"><b class="num">'+rm(os.reduce((a,o)=>a+owed(o),0))+'</b><span>'+esc(t('monthOwed'))+' · '+os.filter(o=>owed(o)>0).length+'</span></button>':'')+'</div>'+
   abWarnBox()+pmHomeBox()+
   (ADM()&&rqPending().length?'<div class="pendbox" style="margin-bottom:10px;cursor:pointer" id="rqGo">👨‍🍳 '+esc(t('rqHome',{n:rqPending().length}))+'</div>':'')+
   (ADM()?wsOrders().filter(o=>o.status==='Cancelled'&&calStale(o)).map(o=>'<div class="pendbox" style="margin-bottom:10px;cursor:pointer" data-id="'+esc(o.id)+'">⚠ <b>'+esc((o.no||'')+' '+(o.customer||''))+'</b> · '+esc(fmtD(o.date))+' — '+esc(t('calCancel'))+'</div>').join(''):'')+
@@ -1376,7 +1381,7 @@ function vHome(m){const os=realOrders().filter(o=>o.status!=='Cancelled');const 
   (past.length&&ADM()?'<h3>'+esc(t('history'))+'</h3><div class="scroll"><table class="stack"><thead><tr><th>'+esc(t('no'))+'</th><th>'+esc(t('date'))+'</th><th>'+esc(t('customer'))+'</th><th>'+esc(t('status'))+'</th><th class="n">'+esc(t('revenue'))+'</th><th class="n">'+esc(t('profit'))+'</th></tr></thead><tbody>'+past.map(o=>{const c=costs(o);return '<tr data-id="'+esc(o.id)+'" style="cursor:pointer"><td data-l="'+esc(t('no'))+'">'+esc(o.no)+'</td><td data-l="'+esc(t('date'))+'">'+esc(fmtD(o.date))+'</td><td data-l="'+esc(t('customer'))+'">'+esc(o.customer)+'</td><td data-l="'+esc(t('status'))+'">'+esc(t('s_'+o.status))+(payState(o)!=='noprice'?' '+payChip(o):'')+' '+mailChip(o)+'</td><td class="n" data-l="'+esc(t('revenue'))+'">'+rm(c.rev)+'</td><td class="n" data-l="'+esc(t('profit'))+'">'+rm(c.profit)+'</td></tr>'}).join('')+'</tbody></table></div>':'')+
   (()=>{const cx=ADM()?wsOrders().filter(o=>o.status==='Cancelled').sort((a,b)=>(b.date||'').localeCompare(a.date||'')):[];return cx.length?'<details style="margin-top:14px"><summary style="cursor:pointer"><b>'+esc(t('cxList'))+'</b> ('+cx.length+')</summary><div class="scroll"><table class="stack"><tbody>'+cx.map(o=>'<tr data-id="'+esc(o.id)+'" style="cursor:pointer"><td data-l="'+esc(t('no'))+'">'+esc(o.no)+'</td><td data-l="'+esc(t('date'))+'">'+esc(fmtD(o.date))+'</td><td data-l="'+esc(t('customer'))+'">'+esc(o.customer||'')+'</td><td>'+tagChips(o)+payChip(o)+mailChip(o)+'</td></tr>').join('')+'</tbody></table></div></details>':''})();
   m.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>go({v:'order',id:b.dataset.id,sub:'over'}));
-  if($('#rqGo'))$('#rqGo').onclick=()=>go({v:'recipes'});pmWire(m);abWire(m);abLoad();
+  if($('#rqGo'))$('#rqGo').onclick=()=>go({v:'recipes'});pmWire(m);abWire(m);
   if(ADM()){$('#stOwed').onclick=()=>go({v:'report'});$('#bImp').onclick=()=>go({v:'import'});$('#bNew').onclick=()=>go({v:'orderedit',draft:blankOrder(),isNew:true})}}
 
 /* order form (AI review, new, edit) */
