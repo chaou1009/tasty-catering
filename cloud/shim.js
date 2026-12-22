@@ -61,10 +61,12 @@
   const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const u=String(r.result);res({mime:u.slice(5,u.indexOf(';')),data:u.slice(u.indexOf(',')+1)})};r.onerror=rej;r.readAsDataURL(b)});
   const parse=txt=>{txt=String(txt||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');try{return JSON.parse(txt)}catch(e){}
     const i=txt.search(/[\[{]/),j=Math.max(txt.lastIndexOf('}'),txt.lastIndexOf(']'));if(i>=0&&j>i)return JSON.parse(txt.slice(i,j+1));throw new Error('AI did not return JSON')};
+  /* out of credit (or over the monthly limit): say so in plain words */
+  const aiMsg=m=>/exceeded your current quota|insufficient_quota|credit balance is too low|billing/i.test(m)?T('AI 余额已用完，或达到用量上限，请管理员到 OpenAI 充值或检查上限。','The AI credit is used up or its usage limit is reached. Ask the admin to top up or check the limit at OpenAI.')+' ('+m+')':m;
   const sample={limits:async()=>({images:true}),json:async(prompt,opt)=>{const images=await Promise.all(((opt&&opt.images)||[]).map(async b=>toB64(await shrink(b))));
     const {data,error}=await sb.functions.invoke('ai',{body:{prompt,images}});
-    if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}
-    if(data&&data.error)throw new Error(data.error);return parse(data&&data.text)}};
+    if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(aiMsg(m))}
+    if(data&&data.error)throw new Error(aiMsg(data.error));return parse(data&&data.text)}};
   const downloads={save:async({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const el=document.createElement('a');el.href=u;el.download=filename;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
   window.TASTY_CLOUD_MODE=true;
   /* admin tools (Edge Function "admin"): Google Calendar sync and staff accounts */
