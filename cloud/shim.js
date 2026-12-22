@@ -92,6 +92,9 @@
   const archive={index:()=>arc('index'),get:refs=>arc('get',{refs}),clear:items=>arc('clear',{items}),tidy:()=>arc('tidy')};
   /* {user id: time of last use}, main account only */
   const seen=async()=>{const {data,error}=await sb.rpc('seen_list');if(error)throw new Error(error.message||'error');return data||{}};
-  window.tastyCloud={pending:()=>running>0,aiCount:()=>aiDone,admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  /* earlier versions and deleted records (admins) */
+  const lg=async(f,a)=>{const {data,error}=await track(sb.rpc(f,a));if(error)throw new Error(error.code==='PGRST202'?'nosql':error.message||'error');return data};
+  const history={list:(c,i)=>lg('log_list',{c,i}),trash:()=>lg('log_trash'),restore:k=>lg('log_restore',{k})};
+  window.tastyCloud={history,pending:()=>running>0,aiCount:()=>aiDone,admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();

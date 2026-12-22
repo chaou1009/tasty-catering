@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
-<script>window.TASTY_BUILD="dcf237fbbab7"</script>
+<script>window.TASTY_BUILD="58b2e978b709"</script>
 <script>
 /* Cloud runtime for Tasty Catering (Cloudflare Pages + Supabase).
    Replaces the Claude artifact runtime (window.claude):
@@ -101,7 +101,10 @@
   const archive={index:()=>arc('index'),get:refs=>arc('get',{refs}),clear:items=>arc('clear',{items}),tidy:()=>arc('tidy')};
   /* {user id: time of last use}, main account only */
   const seen=async()=>{const {data,error}=await sb.rpc('seen_list');if(error)throw new Error(error.message||'error');return data||{}};
-  window.tastyCloud={pending:()=>running>0,aiCount:()=>aiDone,admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  /* earlier versions and deleted records (admins) */
+  const lg=async(f,a)=>{const {data,error}=await track(sb.rpc(f,a));if(error)throw new Error(error.code==='PGRST202'?'nosql':error.message||'error');return data};
+  const history={list:(c,i)=>lg('log_list',{c,i}),trash:()=>lg('log_trash'),restore:k=>lg('log_restore',{k})};
+  window.tastyCloud={history,pending:()=>running>0,aiCount:()=>aiDone,admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();
 
@@ -288,6 +291,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .pbrow{display:grid;grid-template-columns:minmax(0,1.3fr) 90px 90px minmax(0,1.6fr) auto 40px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.pbrow.ih{font-size:12px;color:var(--mute)}
 @media(max-width:700px){.pbrow{grid-template-columns:1fr 62px 62px 36px;gap:6px}.pbrow.ih{display:none}.pbrow>[data-p=name]{grid-column:1;grid-row:1}.pbrow>[data-p=price]{grid-column:2;grid-row:1}.pbrow>[data-p=hi]{grid-column:3;grid-row:1}.pbrow>[data-del]{grid-column:4;grid-row:1}.pbrow>[data-p=note]{grid-column:1/3;grid-row:2}.pbrow>.chip{grid-column:3/5;grid-row:2;justify-self:center}}
 .gru{padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.grk{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px;margin-top:8px}.grk .cb{justify-content:flex-start;white-space:normal}
+.lgr{padding:10px 0;border-top:1px solid var(--line)}.lgd{margin-top:4px;overflow-wrap:anywhere}.lgd s{opacity:.65}
 #verBar{position:fixed;left:50%;top:calc(56px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:8px;z-index:34;font-size:14px}#verBar .btn{flex:none}
 @media print{#verBar{display:none}}
 .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:50;max-width:90vw}
@@ -374,6 +378,17 @@ tr.sessr td{background:rgba(127,127,127,.13);font-size:13px;letter-spacing:.04em
 {
 /* ---------- i18n: [中文, English, Bahasa Melayu] ---------- */
 const L={
+lgBtn:['🕘 修改记录','🕘 Change history','🕘 Sejarah perubahan'],lgT:['修改记录','Change history','Sejarah perubahan'],
+lgHint:['保留最近 90 天。同一个人 10 分钟内的多次保存算一次。','Kept for 90 days. Several saves by the same person within 10 minutes count as one.','Disimpan 90 hari. Beberapa simpanan oleh orang yang sama dalam 10 minit dikira sekali.'],
+lgNone:['还没有修改记录。','No changes recorded yet.','Belum ada perubahan direkod.'],lgBack:['恢复到这次修改之前','Go back to before this change','Kembali ke sebelum perubahan ini'],
+lgBackQ:['恢复到 {d} 修改之前的样子？之后的修改都会换回去。现在的版本会留在修改记录里，可以再换回来。','Go back to how it was before the change of {d}? Later changes are undone too. The present version stays in the history, so you can return to it.','Kembali kepada keadaan sebelum perubahan {d}? Perubahan selepasnya turut dibatalkan. Versi sekarang kekal dalam sejarah.'],
+lgPay:['付款记录','Payments','Bayaran'],lgCalc:['食材用量','Ingredient amounts','Kuantiti bahan'],lgDoc:['单据设置','Document settings','Tetapan dokumen'],lgSup:['用品设备','Supplies','Bekalan'],lgOth:['其他细节','Other details','Butiran lain'],lgDisc:['折扣','Discount','Diskaun'],
+lgNoSql:['这个功能还没开通：请先在 Supabase 运行 update-2026-12-history.sql。','Not switched on yet: run update-2026-12-history.sql in Supabase first.','Belum diaktifkan: jalankan update-2026-12-history.sql di Supabase dahulu.'],
+trBtn:['🗑 回收站','🗑 Recycle bin','🗑 Tong kitar semula'],trT:['回收站','Recycle bin','Tong kitar semula'],trHint:['删除的资料保留 30 天，之后自动永久删除。','Deleted records are kept for 30 days, then removed for good.','Rekod yang dipadam disimpan 30 hari, kemudian dibuang terus.'],
+trNone:['回收站是空的。','The recycle bin is empty.','Tong kitar semula kosong.'],trBy:['{x} 删除','deleted by {x}','dipadam oleh {x}'],trLeft:['还剩 {n} 天','{n} days left','{n} hari lagi'],trBack:['恢复','Restore','Pulihkan'],trDone:['已恢复','Restored','Dipulihkan'],
+trNo:['单号 {a} 已经被别的订单用了，恢复的订单改成 {b}','Number {a} is used by another order; the restored order is now {b}','Nombor {a} telah digunakan; pesanan ini kini {b}'],
+delOrdBin:['删除订单 {x}？30 天内可以在回收站恢复。','Delete order {x}? You can restore it from the recycle bin within 30 days.','Padam pesanan {x}? Boleh dipulihkan dari tong kitar semula dalam 30 hari.'],
+tc_orders:['订单','Order','Pesanan'],tc_purchases:['采购','Purchase','Belian'],tc_recipes:['配方','Recipe','Resipi'],tc_customers:['客户','Customer','Pelanggan'],tc_ingredients:['食材','Ingredient','Bahan'],tc_menus:['菜单','Menu','Menu'],tc_pricebook:['估价','Price guide','Panduan harga'],
 verNew:['系统有新版本，做完手上的事请更新。','A new version is ready. Please update when you finish what you are doing.','Versi baharu sudah sedia. Sila kemas kini selepas selesai kerja anda.'],
 verNow:['现在更新','Update now','Kemas kini'],
 verQ:['现在更新，这个页面还没保存的内容会丢失。确定吗？','Updating now loses anything not saved on this page. Continue?','Jika dikemas kini sekarang, apa yang belum disimpan di halaman ini akan hilang. Teruskan?'],
@@ -1552,10 +1567,10 @@ function vHome(m){const os=realOrders().filter(o=>o.status!=='Cancelled');const 
   '<div class="empty">'+esc(t('emptyOrders'))+'</div>')+
   (qs.length?'<h3>'+esc(t('qTitle'))+'</h3><div class="scroll"><table class="stack"><thead><tr><th>'+esc(t('date'))+'</th><th>'+esc(t('customer'))+'</th><th>'+esc(t('qty'))+'</th><th class="n">'+esc(t('price'))+'</th></tr></thead><tbody>'+qs.map(o=>'<tr data-id="'+esc(o.id)+'" style="cursor:pointer"><td data-l="'+esc(t('date'))+'">'+esc(o.date?fmtD(o.date):t('noDate'))+'</td><td data-l="'+esc(t('customer'))+'"><b>'+esc(o.customer||t('tbc'))+'</b> <span class="mute">'+esc(o.no||'')+'</span></td><td data-l="'+esc(t('qty'))+'">'+esc(qtyText(o))+'</td><td class="n" data-l="'+esc(t('price'))+'">'+(costs(o).rev?rm(costs(o).rev):'<span class="pd">'+esc(t('tbc'))+'</span>')+'</td></tr>').join('')+'</tbody></table></div>':'')+
   (past.length&&ADM()?'<h3>'+esc(t('history'))+'</h3><div class="scroll"><table class="stack"><thead><tr><th>'+esc(t('no'))+'</th><th>'+esc(t('date'))+'</th><th>'+esc(t('customer'))+'</th><th>'+esc(t('status'))+'</th><th class="n">'+esc(t('revenue'))+'</th>'+(HID('profit')?'':'<th class="n">'+esc(t('profit'))+'</th>')+'</tr></thead><tbody>'+past.map(o=>{const c=costs(o);return '<tr data-id="'+esc(o.id)+'" style="cursor:pointer"><td data-l="'+esc(t('no'))+'">'+esc(o.no)+'</td><td data-l="'+esc(t('date'))+'">'+esc(fmtD(o.date))+'</td><td data-l="'+esc(t('customer'))+'">'+esc(o.customer)+'</td><td data-l="'+esc(t('status'))+'">'+esc(t('s_'+o.status))+(payState(o)!=='noprice'?' '+payChip(o):'')+' '+mailChip(o)+'</td><td class="n" data-l="'+esc(t('revenue'))+'">'+rm(c.rev)+'</td>'+(HID('profit')?'':'<td class="n" data-l="'+esc(t('profit'))+'">'+rm(c.profit)+'</td>')+'</tr>'}).join('')+'</tbody></table></div>':'')+
-  (()=>{const cx=ADM()?wsOrders().filter(o=>o.status==='Cancelled').sort((a,b)=>(b.date||'').localeCompare(a.date||'')):[];return cx.length?'<details style="margin-top:14px"><summary style="cursor:pointer"><b>'+esc(t('cxList'))+'</b> ('+cx.length+')</summary><div class="scroll"><table class="stack"><tbody>'+cx.map(o=>'<tr data-id="'+esc(o.id)+'" style="cursor:pointer"><td data-l="'+esc(t('no'))+'">'+esc(o.no)+'</td><td data-l="'+esc(t('date'))+'">'+esc(fmtD(o.date))+'</td><td data-l="'+esc(t('customer'))+'">'+esc(o.customer||'')+'</td><td>'+tagChips(o)+payChip(o)+mailChip(o)+'</td></tr>').join('')+'</tbody></table></div></details>':''})();
+  (()=>{const cx=ADM()?wsOrders().filter(o=>o.status==='Cancelled').sort((a,b)=>(b.date||'').localeCompare(a.date||'')):[];return cx.length?'<details style="margin-top:14px"><summary style="cursor:pointer"><b>'+esc(t('cxList'))+'</b> ('+cx.length+')</summary><div class="scroll"><table class="stack"><tbody>'+cx.map(o=>'<tr data-id="'+esc(o.id)+'" style="cursor:pointer"><td data-l="'+esc(t('no'))+'">'+esc(o.no)+'</td><td data-l="'+esc(t('date'))+'">'+esc(fmtD(o.date))+'</td><td data-l="'+esc(t('customer'))+'">'+esc(o.customer||'')+'</td><td>'+tagChips(o)+payChip(o)+mailChip(o)+'</td></tr>').join('')+'</tbody></table></div></details>':''})()+(LG()?'<div class="row" style="margin-top:14px"><button class="btn sm" id="bTr">'+esc(t('trBtn'))+'</button></div>':'');
   m.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>go({v:'order',id:b.dataset.id,sub:'over'}));
   if($('#rqGo'))$('#rqGo').onclick=()=>go({v:'recipes'});pmWire(m);abWire(m);
-  if(ADM()){$('#stOwed').onclick=()=>go({v:'report'});$('#bImp').onclick=()=>go({v:'import'});$('#bNew').onclick=()=>go({v:'orderedit',draft:blankOrder(),isNew:true})}}
+  if(ADM()){$('#stOwed').onclick=()=>go({v:'report'});$('#bImp').onclick=()=>go({v:'import'});if($('#bTr'))$('#bTr').onclick=trOpen;$('#bNew').onclick=()=>go({v:'orderedit',draft:blankOrder(),isNew:true})}}
 
 /* order form (AI review, new, edit) */
 /* packaging (packed orders): tap the box types used, or type your own; several are joined with ", " */
@@ -1716,13 +1731,13 @@ function subOver(s,o){const mi=missing(o),req=reqList(o,t),hc=headcount(o),rev=r
   (!ADM()||isQ(o)?'':'<div class="panel" style="margin-top:14px"><b>'+esc(t('notifyTitle'))+'</b><p class="mute hint" style="margin:4px 0 10px" data-hint>'+esc(t('notifyHint'))+'</p><div class="row"><a class="btn" id="aWa" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(staffText(o))+'" style="text-decoration:none;display:inline-flex;align-items:center">'+esc(t('waShare'))+'</a><button class="btn" id="bWa">'+esc(t('copyWa'))+'</button>'+(gcFor(o)?'<a class="btn" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r/search?q='+encodeURIComponent(o.no||o.customer||'')+'" style="text-decoration:none;display:inline-flex;align-items:center">📅 '+esc(t('gcOpen'))+'</a>':o.date?'<a class="btn" id="aCal" target="_blank" rel="noopener" href="'+esc(gcalUrl(o))+'" style="text-decoration:none;display:inline-flex;align-items:center">'+esc(t('gcal'))+'</a>':'')+'</div><textarea id="waTxt" hidden style="min-height:160px;margin-top:10px"></textarea></div>')+
   (ADM()&&!isQ(o)?'<div class="panel" style="margin-top:14px"><b>'+esc(t('tagsTitle'))+'</b><p class="mute hint" style="margin:4px 0 8px;font-size:13px" data-hint>'+esc(t('tagsHint'))+'</p><div class="row" style="gap:16px">'+(gcFor(o)?'':'<label class="cb"><input type="checkbox" id="tgCal"'+(o.calAt?' checked':'')+'>📅 '+esc(t('tagCal'))+(o.calAt?' <span class="mute">('+esc(fmtD(ymd(new Date(o.calAt))).replace(/ \(.*/,''))+')</span>':'')+'</label>')+'<label class="cb"><input type="checkbox" id="tgBuy"'+(o.buyAt?' checked':'')+'>🧾 '+esc(t('tagBuy'))+(o.buyAt?' <span class="mute">('+esc(fmtD(ymd(new Date(o.buyAt))).replace(/ \(.*/,''))+')</span>':'')+'</label></div>'+
    (calStale(o)?'<div class="pendbox" style="margin-top:8px">'+esc(o.chg.cancel?t('calCancel'):t('staleCal',{x:o.chg.what.join('、')}))+' <a class="btn sm" style="text-decoration:none" target="_blank" rel="noopener" style="text-decoration:none" href="https://calendar.google.com/calendar/r/search?q='+encodeURIComponent(o.customer||o.no||'')+'">'+esc(t('calFind'))+'</a> <button class="btn sm" id="okCal">'+esc(t('markDone'))+'</button></div>':'')+(buyStale(o)?'<div class="pendbox" style="margin-top:8px">'+esc(t('staleBuy',{x:o.chg.what.join('、')}))+' <button class="btn sm" id="okBuy">'+esc(t('markDone'))+'</button></div>':'')+'</div>':'')+
-  (ADM()?'<div class="row" style="margin-top:14px"><button class="btn sm warn" id="bDel">'+esc(t('delete'))+'</button></div>':'');
+  (ADM()?'<div class="row" style="margin-top:14px;gap:8px">'+(LG()?'<button class="btn sm" id="bLog">'+esc(t('lgBtn'))+'</button>':'')+'<button class="btn sm warn" id="bDel">'+esc(t('delete'))+'</button></div>':'');
   if($('#bFix'))$('#bFix').onclick=()=>go({v:'orderedit',draft:clean(o)});
   s.querySelectorAll('[data-cwp]').forEach(b=>b.onchange=()=>{const c=clean(o);c.cwPts=[...s.querySelectorAll('[data-cwp]')].filter(x=>x.checked).map(x=>x.dataset.cwp);if(!num(c.discount)&&cwPts(o).includes('hold'))c.cwPts.push('hold');put('orders',c)});
   if($('#cwNote'))$('#cwNote').onchange=e=>{const c=clean(o);c.cwNote=e.target.value.trim();put('orders',c)};
   s.querySelectorAll('[data-cw]').forEach(b=>b.onclick=async()=>{const txt=custText(o,+b.dataset.cw);const a=$('#cwTxt');a.value=txt;a.hidden=false;try{await navigator.clipboard.writeText(txt);toast(t('copied'))}catch(e){a.select()}});
   if($('#bWa'))$('#bWa').onclick=async()=>{const txt=staffText(o);try{await navigator.clipboard.writeText(txt);toast(t('copied'))}catch(e){const a=$('#waTxt');a.hidden=false;a.value=txt;a.select()}};
-  if($('#bDel'))$('#bDel').onclick=()=>confirmBox(t('confirmDelOrder',{x:o.no}),()=>{del('orders',o.id);go({v:'home'})});
+  lgProbe();if($('#bLog'))$('#bLog').onclick=()=>lgOpen(o);if($('#bDel'))$('#bDel').onclick=()=>confirmBox(t(LGOK?'delOrdBin':'confirmDelOrder',{x:o.no}),()=>{del('orders',o.id);go({v:'home'})});
   if($('#aCal')&&ADM())$('#aCal').addEventListener('click',()=>{o.calAt=Date.now();setTimeout(()=>put('orders',o),300)});
   if($('#tgCal'))$('#tgCal').onchange=e=>{o.calAt=e.target.checked?Date.now():null;put('orders',o)};
   if($('#tgBuy'))$('#tgBuy').onchange=e=>{o.buyAt=e.target.checked?Date.now():null;put('orders',o)};
@@ -2056,6 +2071,40 @@ function updDiff(o,x){const n=fromAI(x),rows=[];let seq=null;
       if(JSON.stringify(m)!==JSON.stringify(a))rows.push({on:true,label:t('menu')+' · '+t('updMod'),from:itemTxt(a),to:itemTxt(m),item:{r,m}})});
     old.forEach((a,r)=>{if(!used.has(r))rows.push({on:true,label:t('menu')+' · '+t('updDel'),from:itemTxt(a),to:'—',item:{r,del:true}})})}
   return{rows,flags:n.flags||[],seq}}
+/* ---- change history and recycle bin (cloud, admins; kept by the database: supabase/update-2026-12-history.sql) ---- */
+const LG=()=>!ARC&&ADM()&&window.TASTY_CLOUD_MODE&&window.tastyCloud.history||null;let LGOK=null;
+const lgErr=e=>e&&e.message==='nosql'?t('lgNoSql'):(e&&e.message)||String(e);
+async function lgProbe(){if(LGOK!=null||!LG())return;LGOK=false;try{await LG().list('-','-');LGOK=true}catch(e){if(e.message!=='nosql')LGOK=null}}
+const LG_GRP=[['lgDoc',['docNos','descOv','qtTermId','invTermId','tcSel','stamp','hideSig','doEquip','sign','printLang','estPP','eqNo']],['lgCalc',['rsel','radj','extraIng','useOv','actual','expenses']],['lgSup',['extras','extraCustom','setupRows','check','cutlery','cutleryGeneral']],['lgDisc',['discount','discountType']]];
+const LG_SKIP=['id','updatedAt','createdAt','calAt','buyAt','chg','est','rawText','flags','statusAuto','noBy','custId','depositPaid'];
+/* what a person changed between two versions of an order: [label, before, after] */
+function lgDiff(a,b){const out=[],seen=new Set(LG_SKIP),ne=k=>JSON.stringify(a[k]??'')!==JSON.stringify(b[k]??'');
+  [['no','no'],['status','status']].forEach(([k,l])=>{seen.add(k);if(ne(k))out.push([t(l),k==='status'?t('s_'+a[k]):a[k]||'—',k==='status'?t('s_'+b[k]):b[k]||'—'])});
+  UPD_F.forEach(([k,,l])=>{seen.add(k);if(updVal(k,a[k])!==updVal(k,b[k]))out.push([t(l),updVal(k,a[k]),updVal(k,b[k])])});
+  seen.add('deposit');if(String(a.deposit??'')!==String(b.deposit??''))out.push([t('deposit'),a.deposit||'—',b.deposit||'—']);
+  seen.add('items');{const A=[...(a.items||[])],B=b.items||[];let n=out.length;B.forEach(i=>{let k=A.findIndex(x=>norm(x.name)===norm(i.name));if(k<0){out.push([t('menu'),'—',itemTxt(i)]);return}const o=A.splice(k,1)[0];if(itemTxt(o)!==itemTxt(i))out.push([t('menu'),itemTxt(o),itemTxt(i)])});A.forEach(i=>out.push([t('menu'),itemTxt(i),'—']));if(n===out.length&&ne('items'))out.push([t('menu'),'','…'])}
+  seen.add('payments');{const f=o=>pays(o).map(p=>rm(num(p.amount)||0)+(p.date?' ('+fmtD(p.date).replace(/ \(.*/,'')+')':'')).join(', ')||'—';if(ne('payments'))out.push([t('lgPay'),f(a),f(b)])}
+  LG_GRP.forEach(([l,ks])=>{ks.forEach(k=>seen.add(k));if(ks.some(ne))out.push(l==='lgDisc'?[t(l),a.discount||'—',b.discount||'—']:[t(l),'','…'])});
+  if([...new Set([...Object.keys(a),...Object.keys(b)])].some(k=>!seen.has(k)&&ne(k)))out.push([t('lgOth'),'','…']);
+  return out}
+const lgWho=x=>x?esc(x):'?';
+function lgBox(title,hint){const d=document.createElement('div');d.className='ov';d.innerHTML='<div class="ovin" style="max-width:640px;width:100%;max-height:88vh;overflow:auto"><div class="row" style="flex-wrap:nowrap"><b style="flex:1;font-size:18px">'+esc(title)+'</b><button class="btn sm" data-x aria-label="×">×</button></div><p class="mute small" style="margin:4px 0 8px">'+esc(hint)+'</p><div data-b><p class="mute">'+esc(t('stfLoad'))+'</p></div></div>';
+  d.onclick=e=>{if(e.target===d||e.target.closest('[data-x]'))d.remove()};document.body.append(d);return d}
+async function lgOpen(o){const d=lgBox(t('lgT')+' · '+(o.no||''),t('lgHint')),b=d.querySelector('[data-b]');
+  try{const l=await LG().list('orders',o.id);LGOK=true;if(!d.isConnected)return;const cur=clean(S.orders[o.id]||o);
+    const rows=l.map((x,k)=>({x,df:lgDiff(x.data,k?l[k-1].data:cur)})).filter(r=>r.x.op==='edit'&&r.df.length);
+    b.innerHTML=rows.length?rows.map((r,k)=>'<div class="lgr"><div class="row" style="gap:8px"><b class="num">'+esc(fmtDT(r.x.at))+'</b><span class="mute small">'+lgWho(r.x.by)+'</span></div>'+r.df.map(([l2,f,g])=>'<div class="small lgd"><span class="mute">'+esc(l2)+'</span> '+(g==='…'?esc(t('updMod')):'<s>'+esc(f)+'</s> → <b>'+esc(g)+'</b>')+'</div>').join('')+'<button class="btn sm" data-k="'+k+'" style="margin-top:6px">↺ '+esc(t('lgBack'))+'</button></div>').join(''):'<p class="mute">'+esc(t('lgNone'))+'</p>';
+    b.querySelectorAll('[data-k]').forEach(z=>z.onclick=()=>{const r=rows[+z.dataset.k];confirmBox(t('lgBackQ',{d:fmtDT(r.x.at)}),async()=>{if(await lgRestore(r.x))d.remove()})})
+  }catch(e){b.innerHTML='<div class="pendbox">'+esc(lgErr(e))+'</div>'}}
+async function lgRestore(x){try{const r=await LG().restore(x.n);const o={...clean(r.data),id:r.id};
+    LIVE[r.col][r.id]=o;PMC=null;let msg=t('trDone');
+    if(r.col==='orders'&&o.no&&list('orders').some(y=>y.id!==o.id&&y.no===o.no)){const a=o.no;o.no=nextNo(o.coId,isQ(o));msg=t('trNo',{a,b:o.no});put('orders',o,true)}
+    if(r.col==='orders')gcSched();render();toast(msg);return true}catch(e){toast(lgErr(e));return false}}
+const trName=x=>{const d=x.data||{};return x.col==='orders'?[d.no,d.customer,d.date?fmtD(d.date):''].filter(Boolean).join(' · '):x.col==='purchases'?[d.ing,d.qty?d.qty+' '+(d.unit||''):'',d.price?rm(num(d.price)||0):'',d.date?fmtD(d.date):'',d.supplier].filter(Boolean).join(' · '):d.name||x.id};
+async function trOpen(){const d=lgBox(t('trT'),t('trHint')),b=d.querySelector('[data-b]');
+  const load=async()=>{try{const l=await LG().trash();LGOK=true;if(!d.isConnected)return;
+    b.innerHTML=l.length?l.map((x,k)=>'<div class="lgr row" style="gap:8px;flex-wrap:nowrap;align-items:center"><div style="flex:1;min-width:0;overflow-wrap:anywhere"><span class="chip">'+esc(t('tc_'+x.col))+'</span> <b>'+esc(trName(x))+'</b><div class="mute small">'+esc(fmtDT(x.at))+' · '+t('trBy',{x:lgWho(x.by)})+' · '+esc(t('trLeft',{n:Math.max(0,30-Math.floor((Date.now()-x.at)/864e5))}))+'</div></div><button class="btn sm" data-k="'+k+'" style="flex:none">'+esc(t('trBack'))+'</button></div>').join(''):'<p class="mute">'+esc(t('trNone'))+'</p>';
+    b.querySelectorAll('[data-k]').forEach(z=>z.onclick=async()=>{z.disabled=true;if(await lgRestore(l[+z.dataset.k]))load();else z.disabled=false})}catch(e){b.innerHTML='<div class="pendbox">'+esc(lgErr(e))+'</div>'}};load()}
 async function updRun(o){const u=updS(o.id);u.text=($('#updTxt')||{}).value||u.text||'';u.text=u.text.trim();
   if(!u.imgs.length&&!u.text){u.err=t('updNeed');render();return}
   const sample=await (window.claude?.use?.('sample')??null);if(!sample){u.err=t('noAI');render();return}
