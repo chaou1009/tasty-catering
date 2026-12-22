@@ -41,6 +41,8 @@
   function touch(){if(!user||kicking||document.visibilityState!=='visible'||Date.now()-touched<115e3)return;touched=Date.now();sb.rpc('seen_touch').then(()=>{},()=>{})}
   ready.then(()=>{touch();setInterval(touch,30000)});
   sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_OUT'){try{localStorage.removeItem('tasty-catering-v1')}catch(e){}location.reload()}});
+  /* requests still running, and AI answers received: the page does not update itself over them */
+  let running=0,aiDone=0;const track=async p=>{running++;try{return await p}finally{running--}};
   /* ---- db adapter (same surface the app uses from the Claude runtime) ---- */
   const snaps={};// col -> {map, subs:[{cb,err}]}
   const emit=c=>{const s=snaps[c];if(!s)return;const docs=Object.entries(s.map).map(([id,d])=>({id,data:()=>d}));s.subs.forEach(x=>{try{x.cb({docs})}catch(e){console.error(e)}})};
@@ -55,8 +57,8 @@
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Object.keys(snaps).forEach(c=>load(c).catch(()=>{}))});
   const db={collection:c=>({
     doc:id=>({
-      set:async data=>{const {error}=await sb.from('docs').upsert({col:c,id,data,updated_at:new Date().toISOString(),updated_by:user&&user.email});if(error)throw error},
-      delete:async()=>{const {error}=await sb.from('docs').delete().eq('col',c).eq('id',id);if(error)throw error},
+      set:async data=>{const {error}=await track(sb.from('docs').upsert({col:c,id,data,updated_at:new Date().toISOString(),updated_by:user&&user.email}));if(error)throw error},
+      delete:async()=>{const {error}=await track(sb.from('docs').delete().eq('col',c).eq('id',id));if(error)throw error},
       get:async()=>{const {data,error}=await sb.from('docs').select('id,data').eq('col',c).eq('id',id).range(0,0);if(error)throw error;const d=data&&data[0]&&data[0].data;return {exists:!!d,data:()=>d}}}),
     onSnapshot:(cb,err)=>{const s=snaps[c]=snaps[c]||{map:{},subs:[]};s.subs.push({cb,err});load(c).catch(e=>err&&err(e));listen();return()=>{s.subs=s.subs.filter(x=>x.cb!==cb)}}})};
   /* ---- AI via edge function ---- */
@@ -70,13 +72,13 @@
   /* out of credit (or over the monthly limit): say so in plain words */
   const aiMsg=m=>/exceeded your current quota|insufficient_quota|credit balance is too low|billing/i.test(m)?T('AI 余额已用完，或达到用量上限，请管理员到 OpenAI 充值或检查上限。','The AI credit is used up or its usage limit is reached. Ask the admin to top up or check the limit at OpenAI.')+' ('+m+')':m;
   const sample={limits:async()=>({images:true}),json:async(prompt,opt)=>{const images=await Promise.all(((opt&&opt.images)||[]).map(async b=>toB64(await shrink(b))));
-    const {data,error}=await sb.functions.invoke('ai',{body:{prompt,images}});
+    const {data,error}=await track(sb.functions.invoke('ai',{body:{prompt,images}}));aiDone++;
     if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(aiMsg(m))}
     if(data&&data.error)throw new Error(aiMsg(data.error));return parse(data&&data.text)}};
   const downloads={save:async({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const el=document.createElement('a');el.href=u;el.download=filename;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
   window.TASTY_CLOUD_MODE=true;
   /* admin tools (Edge Function "admin"): Google Calendar sync and staff accounts */
-  const callFn=fn=>async(action,body)=>{await ready;const {data,error}=await sb.functions.invoke(fn,{body:{...(body||{}),action}});
+  const callFn=fn=>async(action,body)=>{await ready;const {data,error}=await track(sb.functions.invoke(fn,{body:{...(body||{}),action}}));
     if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}const er=new Error(m);er.status=error.context&&error.context.status;throw er}
     if(data&&data.error)throw new Error(data.error);return data};
   const admin=callFn('admin');
@@ -90,6 +92,6 @@
   const archive={index:()=>arc('index'),get:refs=>arc('get',{refs}),clear:items=>arc('clear',{items}),tidy:()=>arc('tidy')};
   /* {user id: time of last use}, main account only */
   const seen=async()=>{const {data,error}=await sb.rpc('seen_list');if(error)throw new Error(error.message||'error');return data||{}};
-  window.tastyCloud={admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  window.tastyCloud={pending:()=>running>0,aiCount:()=>aiDone,admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();
