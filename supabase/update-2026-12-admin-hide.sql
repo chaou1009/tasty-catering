@@ -1,6 +1,7 @@
 -- Tasty Catering update (Dec 2026): the main account can hide profit, the AI balance and the database size from the other
 -- admins (Settings → 员工账号). This makes sure that only the main account can use those switches, and stops the database
 -- from telling other admins its size while that is hidden.
+-- It also keeps the time each account last used the app, shown only to the main account (Settings → 员工账号).
 -- Run once in Supabase → SQL Editor → New query → paste everything → Run. Safe to run again. Changes no records.
 -- Needs update-2026-12-payment-mail.sql first. Run it after update-2026-12-db-usage.sql.
 drop policy if exists "admin hide insert" on public.docs;
@@ -32,3 +33,20 @@ begin
 end $$;
 revoke all on function public.db_usage() from public, anon;
 grant execute on function public.db_usage() to authenticated;
+
+-- time of last use: one line per account, only the newest time. No policies: nobody can read or write the table directly.
+create table if not exists public.staff_seen (uid uuid primary key references auth.users(id) on delete cascade, at timestamptz not null default now());
+alter table public.staff_seen enable row level security;
+create or replace function public.seen_touch() returns void
+language sql volatile security definer set search_path = public as $$
+  insert into public.staff_seen (uid, at) select auth.uid(), now() where public.is_active()
+  on conflict (uid) do update set at = excluded.at where staff_seen.at < now() - interval '1 minute';
+$$;
+create or replace function public.seen_list() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (public.is_owner() and public.is_active()) then raise exception 'owner only'; end if;
+  return coalesce((select jsonb_object_agg(uid, floor(extract(epoch from at) * 1000)) from public.staff_seen), '{}'::jsonb);
+end $$;
+revoke all on function public.seen_touch(), public.seen_list() from public, anon;
+grant execute on function public.seen_touch(), public.seen_list() to authenticated;

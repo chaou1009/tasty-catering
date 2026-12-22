@@ -35,7 +35,11 @@
       if(!error&&data===false){kicking=true;try{localStorage.setItem('tasty-kicked','1')}catch(e){}await sb.auth.signOut({scope:'local'});location.reload();return}
       const was=role;await loadRole();if(role!==was)location.reload()}catch(e){}}
   ready.then(()=>{checkActive();setInterval(checkActive,30000)});
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkActive()});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkActive();touch()}});
+  /* time of last use, at most every 2 minutes and only while the page is open in front (nothing else is recorded) */
+  let touched=0;
+  function touch(){if(!user||kicking||document.visibilityState!=='visible'||Date.now()-touched<115e3)return;touched=Date.now();sb.rpc('seen_touch').then(()=>{},()=>{})}
+  ready.then(()=>{touch();setInterval(touch,30000)});
   sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_OUT'){try{localStorage.removeItem('tasty-catering-v1')}catch(e){}location.reload()}});
   /* ---- db adapter (same surface the app uses from the Claude runtime) ---- */
   const snaps={};// col -> {map, subs:[{cb,err}]}
@@ -84,6 +88,8 @@
   /* old data files, main account only (supabase/update-2026-12-archive.sql) */
   const arc=async(fn,args)=>{await ready;const {data,error}=await sb.rpc('archive_'+fn,args);if(error)throw new Error(error.code==='PGRST202'?'nosql':error.message||'error');return data};
   const archive={index:()=>arc('index'),get:refs=>arc('get',{refs}),clear:items=>arc('clear',{items}),tidy:()=>arc('tidy')};
-  window.tastyCloud={admin,archive,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  /* {user id: time of last use}, main account only */
+  const seen=async()=>{const {data,error}=await sb.rpc('seen_list');if(error)throw new Error(error.message||'error');return data||{}};
+  window.tastyCloud={admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();
