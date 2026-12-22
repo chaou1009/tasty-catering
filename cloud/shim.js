@@ -196,6 +196,8 @@
   const admin=callFn('admin');
   /* payment e-mails (Edge Function "mail"): connect Gmail, check now; the full copy of one e-mail is loaded only when opened */
   const gmail=callFn('mail');
+  /* daily copy to Google Drive (Edge Function "backup") */
+  const drive=callFn('backup');
   const mail=async id=>{await ready;const {data,error}=await sb.from('mail_store').select('data').eq('id',id).range(0,0);if(error)throw error;return data&&data[0]?data[0].data:null};
   /* database size in bytes, admins only (supabase/update-2026-12-db-usage.sql) */
   const usage=async()=>{const {data,error}=await sb.rpc('db_usage');if(error)throw new Error(error.code==='PGRST202'?'nosql':error.message||'error');return data};
@@ -207,6 +209,6 @@
   /* earlier versions and deleted records (admins) */
   const lg=async(f,a)=>{const {data,error}=await track(sb.rpc(f,a));if(error)throw new Error(error.code==='PGRST202'?'nosql':error.message||'error');return data};
   const history={list:(c,i)=>lg('log_list',{c,i}),trash:()=>lg('log_trash'),restore:k=>lg('log_restore',{k})};
-  window.tastyCloud={history,pending:()=>running>0||out.some(e=>!e.safe),waiting,retry:()=>flush(true),aiCount:()=>aiDone,admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
+  window.tastyCloud={history,drive,pending:()=>running>0||out.some(e=>!e.safe),waiting,retry:()=>flush(true),aiCount:()=>aiDone,admin,archive,seen,usage,gmail,mail,email:()=>user&&user.email,name:()=>(user&&user.user_metadata&&user.user_metadata.name)||'',role:()=>role,owner:()=>owner,ownerErr:()=>ownerErr,signOut:()=>sb.auth.signOut({scope:'local'}),changePassword:async p=>{const {error}=await sb.auth.updateUser({password:p});if(error)throw error}};
   window.claude={use:async n=>n==='downloads'?downloads:n==='sample'?sample:n==='db'?(await ready,db):null};
 })();
