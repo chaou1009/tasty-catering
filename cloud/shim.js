@@ -60,7 +60,7 @@
   const emit=c=>{const s=snaps[c];if(!s)return;const m={...s.map};out.forEach(e=>{if(e.c!==c)return;if(e.op==='del')delete m[e.id];else m[e.id]=e.data});
     const docs=Object.entries(m).map(([id,d])=>({id,data:()=>d}));s.subs.forEach(x=>{try{x.cb({docs})}catch(e){console.error(e)}})};
   /* recent versions of each record, to tell what each person changed when two save at the same time */
-  const MERGE=['orders','recipes','ingredients','purchases','pricebook','customers','menus','checks','hrstaff','hratt','hrkpi','hrset'],vers=new Map();
+  const MERGE=['orders','recipes','ingredients','purchases','pricebook','customers','menus','checks','hrstaff','hratt','hrkpi','hrset','hrprof','hrpay'],vers=new Map();
   const remember=(c,id,d)=>{if(!d||!d.updatedAt||!MERGE.includes(c))return;const k=c+'|'+id,l=vers.get(k)||[];if(l.some(x=>x.updatedAt===d.updatedAt))return;l.push(d);if(l.length>8)l.shift();vers.set(k,l)};
   const version=(c,id,at)=>(vers.get(c+'|'+id)||[]).find(x=>x.updatedAt===at);
   /* ---- loading: ask what changed, then fetch only that (supabase/update-2026-12-sync.sql; without it everything is fetched) ---- */
