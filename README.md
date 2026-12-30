@@ -20,4 +20,4 @@ Payment e-mails from Gmail (cloud version): Edge Function [`supabase/functions/m
 
 Old data files (cloud version, main account): Settings → 账号和备份 saves all records or a period to one `.tasty` file, checks it, and can then remove those records from the database; needs [`supabase/update-2026-12-archive.sql`](supabase/update-2026-12-archive.sql). The file can be opened later, read only.
 
-Staff management (attendance from the fingerprint machine's export, overtime, KPI): a separate area, opened with the switch on top of the menu. Records are the collections starting with `hr`; only the main account and admins it ticks can read them, enforced by [`supabase/update-2026-12-hr.sql`](supabase/update-2026-12-hr.sql). Guide (Chinese): [`cloud/员工管理设置.md`](cloud/员工管理设置.md).
+Staff management (attendance from the fingerprint machine's export, overtime, payroll, KPI): a separate area, opened with the switch on top of the menu. Records are the collections starting with `hr`; only the main account and admins it ticks can read them, enforced by [`supabase/update-2026-12-hr.sql`](supabase/update-2026-12-hr.sql). Guide (Chinese): [`cloud/员工管理设置.md`](cloud/员工管理设置.md).
